@@ -15,11 +15,6 @@ This file is the policy entrypoint for AI agents in this repo.
   - Do not use `@supabase/auth-helpers-nextjs`.
 - Auth profile sync invariant:
   - Keep `profiles.display_name` synced from Supabase auth metadata when blank, including Google OAuth flows (`src/lib/auth-profile.ts`).
-- OpenRouter invariant:
-  - Use shared setup in `src/lib/openrouter.ts`; do not create ad hoc clients in route handlers.
-  - Preserve tracking ID format:
-    - Authenticated: `crp:<display-slug>:<short-user-id>` or `crp:<short-user-id>`
-    - Guest: `guest:<persistent-cookie-id>`
 - Route handler params are async in this app shape. Always `await params` before destructuring.
 
 ## Change Hygiene
@@ -43,9 +38,9 @@ This file is the policy entrypoint for AI agents in this repo.
 
 - This workflow applies to app/runtime code, tests, configs, scripts, dependencies, and database changes. It does not apply to documentation-only changes unless the user explicitly requests it.
 - Classify the request before editing. If it matches more than one lane, use the highest-risk lane.
-  - **Low risk:** an isolated test correction, styling refinement, or localized bug fix with no API, auth, persistence, migration, OpenRouter, environment, dependency, or public-flow impact.
+  - **Low risk:** an isolated test correction, styling refinement, or localized bug fix with no API, auth, persistence, migration, environment, dependency, or public-flow impact.
   - **Standard:** all other routine application changes.
-  - **High risk:** auth/OAuth, authorization or RLS, public sharing, API contracts, Supabase schema or data migrations, OpenRouter behavior/tracking, environment/configuration, dependency upgrades, security, or destructive data changes.
+  - **High risk:** auth/OAuth, authorization or RLS, public sharing, API contracts, Supabase schema or data migrations, environment/configuration, dependency upgrades, security, or destructive data changes.
 
 ### Plan and approval
 
@@ -75,7 +70,7 @@ This file is the policy entrypoint for AI agents in this repo.
 - **Migrations/data:** never edit an applied migration; add the next numbered migration (currently `014`), make it safe to deploy with the previous app version where practical, document any backfill or rollback, and review RLS, indexes, and data-loss risk.
 - **Auth/OAuth and authorization:** verify both authentication and authorization server-side, preserve profile-name synchronization, and test unauthenticated, authorized, and unauthorized paths.
 - **APIs/public sharing:** preserve backward-compatible request and response behavior unless a breaking change is explicitly approved; validate input, status codes, and ownership checks.
-- **OpenRouter and environment changes:** preserve the shared client and tracking-ID invariant, update `.env.example` and README when user setup changes, and never expose secrets.
+- **Environment changes:** update `.env.example` and README when user setup changes, and never expose secrets.
 
 ### Full validation and rework
 

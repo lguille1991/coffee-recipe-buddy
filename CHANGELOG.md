@@ -1,3 +1,7 @@
+## 2.1.3 - 2026-12-31
+
+- Saved-recipe Auto Adjust now scales recipes and handles supported brewing symptoms without an external model. Unsupported requests show examples of adjustments you can try.
+
 ## 2.1.2 - 2026-12-31
 
 - Improved coffee-bag OCR field matching in label grids and flagged uncertain altitude units and clipped producer names for review.

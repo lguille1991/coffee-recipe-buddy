@@ -136,11 +136,3 @@ export function validateRecipe(
     errors,
   }
 }
-
-export function buildRetryPrompt(errors: ValidationResult['errors']): string {
-  return (
-    '\n\nThe previous recipe output failed validation. Fix ALL of the following errors and output the corrected JSON:\n' +
-    errors.map(e => `- ${e}`).join('\n') +
-    '\n\nOutput ONLY the corrected JSON. No explanation.'
-  )
-}

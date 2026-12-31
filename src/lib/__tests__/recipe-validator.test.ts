@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { validateRecipe, buildRetryPrompt } from '../recipe-validator'
+import { validateRecipe } from '../recipe-validator'
 import { BASE_RECIPE } from './fixtures'
 import type { BeanProfile } from '@/types/recipe'
 
@@ -151,24 +151,5 @@ describe('validateRecipe', () => {
     const result = validateRecipe(bad, BEAN, 'v60')
     expect(result.valid).toBe(false)
     expect(result.errors.some(e => e.includes('accumulation cap'))).toBe(true)
-  })
-})
-
-describe('buildRetryPrompt', () => {
-  it('includes all error messages in the output', () => {
-    const errors = ['Error A', 'Error B', 'Error C']
-    const prompt = buildRetryPrompt(errors)
-    errors.forEach(e => expect(prompt).toContain(e))
-  })
-
-  it('instructs the LLM to output only corrected JSON', () => {
-    const prompt = buildRetryPrompt(['some error'])
-    expect(prompt).toContain('Output ONLY the corrected JSON')
-  })
-
-  it('lists errors as bullet points', () => {
-    const prompt = buildRetryPrompt(['Error X', 'Error Y'])
-    expect(prompt).toContain('- Error X')
-    expect(prompt).toContain('- Error Y')
   })
 })
