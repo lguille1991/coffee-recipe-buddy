@@ -168,8 +168,8 @@ describe('recipe route pages', () => {
       params: Promise.resolve({ id: BASE_SAVED_RECIPE.id }),
     })
 
-    expect(result.props.id).toBe(BASE_SAVED_RECIPE.id)
-    expect(result.props.recipe.id).toBe(BASE_SAVED_RECIPE.id)
+    expect(result.props.recipeHref).toBe(`/recipes/${BASE_SAVED_RECIPE.id}`)
+    expect(result.props.recipe).toEqual(BASE_SAVED_RECIPE.current_recipe_json)
     expect(getSavedRecipeDetailMock).toHaveBeenCalledTimes(1)
   })
 

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot, type Root } from 'react-dom/client'
 import type { MethodRecommendation } from '@/types/recipe'
 
+const useAuthMock = vi.fn()
 const pushMock = vi.fn()
 const replaceMock = vi.fn()
 const backMock = vi.fn()
@@ -51,6 +52,8 @@ const { storageMock } = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => useAuthMock() }))
+
 vi.mock('next/navigation', () => ({
   useRouter: () => routerMock,
 }))
@@ -71,6 +74,7 @@ describe('MethodsPage generation safeguards', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks()
+    useAuthMock.mockReturnValue({ user: { id: 'user-1' }, loading: false })
     pushMock.mockReset()
     replaceMock.mockReset()
     backMock.mockReset()
@@ -100,6 +104,26 @@ describe('MethodsPage generation safeguards', () => {
     })
     vi.useRealTimers()
     vi.clearAllMocks()
+  })
+
+  it('generates locally for a guest and ignores a stale saved coffee id', async () => {
+    useAuthMock.mockReturnValue({ user: null, loading: false })
+    storageMock.getTargetVolumeMl.mockReturnValue(225)
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+
+    await act(async () => root.render(<MethodsPage />))
+    const pickButton = container.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+    await act(async () => pickButton.click())
+    const continueButton = Array.from(container.querySelectorAll('button'))
+      .find(button => button.textContent?.includes('Continue with'))!
+    await act(async () => continueButton.click())
+
+    await vi.waitFor(() => expect(pushMock).toHaveBeenCalledWith('/recipe'))
+    expect(storageMock.setRecipe).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'v60',
+      parameters: expect.objectContaining({ water_g: 225 }),
+    }))
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('uses /api/generate-recipe when no selected coffee profile id exists', async () => {

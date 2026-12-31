@@ -756,7 +756,7 @@ export default function AnalysisPage() {
             ) : (
               <Sparkles className="ui-icon-action" />
             )}
-            Save + Generate Recipe
+            {user && isSavedCoffeeProfilesEnabled() && !savedProfileId ? 'Save + Generate Recipe' : 'Generate Recipe'}
           </button>
         </div>
       </div>

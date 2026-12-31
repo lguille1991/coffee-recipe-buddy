@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { MethodRecommendation, MethodId, METHOD_DISPLAY_NAMES, RecipeWithAdjustment } from '@/types/recipe'
 import { createManualRecipeDraft } from '@/lib/manual-recipe'
+import { useAuth } from '@/hooks/useAuth'
+import { BeanProfileSchema } from '@/types/recipe'
 import { recipeSessionStorage } from '@/lib/recipe-session-storage'
 
 const METHOD_ICONS: Record<string, string> = {
@@ -70,6 +72,7 @@ async function requestJsonWithTimeout(input: RequestInfo | URL, init: RequestIni
 
 export default function MethodsPage() {
   const router = useRouter()
+  const { user, loading: authLoading } = useAuth()
   const [recommendations, setRecommendations] = useState<MethodRecommendation[]>([])
   const [selectedMethod, setSelectedMethod] = useState<MethodRecommendation | null>(null)
   const [selecting, setSelecting] = useState<string | null>(null)
@@ -99,7 +102,7 @@ export default function MethodsPage() {
 
   useEffect(() => {
     const storedRecommendations = recipeSessionStorage.getMethodRecommendations()
-    if (storedRecommendations.length === 0) { router.replace('/scan'); return }
+    if (storedRecommendations.length === 0) { router.replace('/'); return }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecommendations(storedRecommendations)
 
@@ -144,7 +147,7 @@ export default function MethodsPage() {
   }
 
   async function continueWithSelectedMethod() {
-    if (!selectedMethod || selecting) return
+    if (!selectedMethod || selecting || authLoading) return
 
     const flowSource = recipeSessionStorage.getRecipeFlowSource()
     const bean = recipeSessionStorage.getConfirmedBean()
@@ -153,7 +156,7 @@ export default function MethodsPage() {
       return
     }
 
-    if (flowSource === 'manual') {
+    if (flowSource === 'manual' && user) {
       recipeSessionStorage.setSelectedMethod(selectedMethod)
       recipeSessionStorage.setRestoreMethodSelection(true)
       recipeSessionStorage.setManualRecipeDraft(
@@ -175,7 +178,7 @@ export default function MethodsPage() {
     setSelecting(selectedMethod.method)
 
     const targetVolumeMl = recipeSessionStorage.getTargetVolumeMl() ?? undefined
-    const selectedCoffeeProfileId = recipeSessionStorage.getSelectedCoffeeProfileId()
+    const selectedCoffeeProfileId = user ? recipeSessionStorage.getSelectedCoffeeProfileId() : null
     const selectedBrewGoal = recipeSessionStorage.getSelectedBrewGoal() ?? 'balanced'
 
     const continueStartedAt = Date.now()
@@ -192,7 +195,17 @@ export default function MethodsPage() {
         hasCoffeeProfile: Boolean(selectedCoffeeProfileId),
       })
 
-      if (selectedCoffeeProfileId) {
+      if (!user) {
+        const { generateDeterministicRecipe, getMethodCapacity } = await import('@/lib/deterministic-recipe-engine')
+        const { minWaterG } = getMethodCapacity(selectedMethod.method)
+        recipePayload = generateDeterministicRecipe({
+          method: selectedMethod.method,
+          bean: BeanProfileSchema.parse(bean),
+          targetWaterG: targetVolumeMl ?? Math.max(250, minWaterG),
+          goal: selectedBrewGoal,
+          evaluationDate: new Date().toISOString().slice(0, 10),
+        })
+      } else if (selectedCoffeeProfileId) {
         const data = await requestJsonWithTimeout('/api/recipes/from-profile', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -244,7 +257,7 @@ export default function MethodsPage() {
         recipeSessionStorage.setSelectedMethod(selectedMethod)
         recipeSessionStorage.setRestoreMethodSelection(true)
         recipeSessionStorage.clearSelectedCoffeeProfileId()
-        recipeSessionStorage.clearSelectedBrewGoal()
+        if (user) recipeSessionStorage.clearSelectedBrewGoal()
         emitPerfEvent('route_arrival_recipe', {
           routeType: 'generated_recipe_session',
           durationMs: Date.now() - continueStartedAt,
@@ -509,7 +522,7 @@ export default function MethodsPage() {
           <button
             type="button"
             onClick={continueWithSelectedMethod}
-            disabled={!selectedMethod || selecting !== null}
+            disabled={authLoading || !selectedMethod || selecting !== null}
             className="w-full ui-button-primary font-semibold disabled:opacity-50"
           >
             {selecting ? (

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { ArrowLeft, Bookmark } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import ConfirmSheet from '@/components/ConfirmSheet'
 import { useNavGuard } from '@/components/NavGuardContext'
@@ -18,7 +19,7 @@ type FlowSource = 'manual' | 'generated'
 
 export default function RecipeSessionClient() {
   const router = useRouter()
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const { profile, preferredGrinder } = useProfile()
   const tempUnit = profile?.temp_unit ?? 'C'
   const { setGuard } = useNavGuard()
@@ -187,6 +188,7 @@ export default function RecipeSessionClient() {
         <div className="flex items-center gap-3">
           <button
             onClick={handleBack}
+            aria-label="Go back"
             className="ui-icon-button -ml-2"
           >
             <ArrowLeft className="ui-icon-action" />
@@ -198,9 +200,9 @@ export default function RecipeSessionClient() {
 
         <button
           onClick={handleSave}
-          disabled={isSaving || (isManualMode && !isValid)}
+          disabled={authLoading || isSaving || (isManualMode && !isValid)}
           className="ui-icon-button text-[var(--foreground)] disabled:opacity-50 relative"
-          aria-label="Save recipe"
+          aria-label={user ? 'Save recipe' : 'Sign in to save recipe'}
           title={isManualMode && !isValid ? (validation.error ?? 'Complete the recipe before saving') : 'Save recipe'}
         >
           {isSaving ? (
@@ -210,6 +212,13 @@ export default function RecipeSessionClient() {
           )}
         </button>
       </div>
+
+      {!isManualMode && recipe && (
+        <div className="px-4 pb-4 sm:px-6">
+          <Link href="/recipe/brew" className="ui-button-primary w-full">Start Brew Mode</Link>
+          {saveError && <p role="alert" className="ui-alert-danger mt-2">{saveError}</p>}
+        </div>
+      )}
 
       {/* Render appropriate content based on mode */}
       {isManualMode && manualDraft ? (
