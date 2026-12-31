@@ -211,6 +211,10 @@ function parseStandaloneAltitude(value: string) {
   return parseAltitude(value)
 }
 
+function isAltitudeToken(value: string) {
+  return /^(?:\d[\d,.\s-]*(?:(?:masl|msnm|m)(?:\s*\/\s*(?:masl|msnm))?)?|masl|msnm)$/i.test(value)
+}
+
 function parseNotes(value: string) {
   const notes = value
     .split(/[,;/]|\r?\n/)
@@ -247,6 +251,7 @@ function parseValue(field: BeanField, value: string): BeanProfile[BeanField] | n
   }
   if (field === 'altitude_masl') return parseAltitude(value)
   if (field === 'tasting_notes') return parseNotes(value)
+  if ((field === 'finca' || field === 'producer') && isAltitudeToken(normalized)) return null
   if (field === 'variety') return VARIETY_ALIASES[normalized] ?? titleCaseUppercase(value)
   if (field === 'origin' && (
     /^(?:finca|farm|altitud|altitude)\b/.test(normalized)
@@ -335,6 +340,25 @@ function sameRun(left: OcrTextBlock, right: OcrTextBlock) {
   return !left.source || !right.source || left.source === right.source
 }
 
+function splitAltitudeUnitStrength(number: OcrTextBlock, unit: OcrTextBlock) {
+  const text = normalize(unit.text)
+  if (/^(?:m|ma|ms|masl|msnm)(?:\s*\/\s*(?:masl|msnm))?$/.test(text)) {
+    const aligned = number.bbox && unit.bbox
+      && Math.abs(unit.bbox.y0 - number.bbox.y0) <= 0.05
+      && Math.max(0, number.bbox.x0 - unit.bbox.x1, unit.bbox.x0 - number.bbox.x1) <= 0.1
+    const closeInOrder = sameRun(number, unit) && number.order !== undefined && unit.order !== undefined
+      && Math.abs(number.order - unit.order) <= 2
+    return aligned || closeInOrder ? 1 : -1
+  }
+  if (text !== 'mos' || confidenceFor(number) < 0.9 || confidenceFor(unit) < 0.7
+    || !number.bbox || !unit.bbox) return -1
+
+  const gap = unit.bbox.x0 - number.bbox.x1
+  const overlap = Math.min(number.bbox.y1, unit.bbox.y1) - Math.max(number.bbox.y0, unit.bbox.y0)
+  const numberHeight = number.bbox.y1 - number.bbox.y0
+  return gap >= 0 && gap <= numberHeight / 2 && overlap >= numberHeight / 2 ? 0 : -1
+}
+
 function orderedAfter(label: OcrTextBlock, candidate: OcrTextBlock) {
   if (!sameRun(label, candidate)) return false
   if (typeof label.order === 'number' && typeof candidate.order === 'number') {
@@ -402,6 +426,42 @@ function tableHeaderField(value: string): 'producer' | 'origin' | 'finca' | null
   return null
 }
 
+function tableHeaderFields(text: string) {
+  const field = tableHeaderField(text)
+  if (field) return [field]
+  const words = normalize(text).split(/[\s|]+/).filter(Boolean)
+  const fields = words.map(tableHeaderField)
+  return fields.every(field => field !== null) ? fields : []
+}
+
+function nearbyTableHeaders(row: OcrTextBlock, blocks: readonly OcrTextBlock[]) {
+  const fields = new Set<ReturnType<typeof tableHeaderFields>[number]>()
+  for (const block of blocks) {
+    if (block === row || !sameRun(row, block)) continue
+    if (row.bbox && (
+      !block.bbox
+      || Math.abs(row.bbox.y0 - block.bbox.y0) > 0.05
+      || block.bbox.x0 > row.bbox.x1
+      || block.bbox.x1 < row.bbox.x0
+    )) continue
+    for (const field of tableHeaderFields(block.text)) fields.add(field)
+  }
+  return fields
+}
+
+function hasFarmAltitudeCaption(value: OcrTextBlock, blocks: readonly OcrTextBlock[]) {
+  const box = value.bbox
+  if (!box) return false
+  return blocks.some(caption => {
+    if (!caption.bbox || !sameRun(value, caption)) return false
+    const altitude = normalize(caption.text).match(/^(?:farm|finca)[.: ]+(.+)$/)?.[1]
+    if (!altitude || !isAltitudeToken(altitude) || parseStandaloneAltitude(altitude) === null) return false
+    const horizontalOverlap = Math.min(box.x1, caption.bbox.x1) - Math.max(box.x0, caption.bbox.x0)
+    const verticalGap = caption.bbox.y0 - box.y1
+    return horizontalOverlap >= (box.x1 - box.x0) / 2 && verticalGap >= -0.01 && verticalGap <= 0.04
+  })
+}
+
 function plausibleTableValue(field: 'producer' | 'origin' | 'finca', value: string) {
   const normalized = normalize(value).replace(/^[|:.,\-/\s]+|[|:.,\-/\s]+$/g, '')
   if (
@@ -409,6 +469,7 @@ function plausibleTableValue(field: 'producer' | 'origin' | 'finca', value: stri
     || normalized.length > 50
     || tableHeaderField(value)
     || extractLabelAndValue(value)
+    || isAltitudeToken(normalized)
     || parseAltitude(value) !== null
     || PROCESS_ALIASES[normalized]
     || ROAST_ALIASES[normalized]
@@ -759,6 +820,7 @@ export function parseCoffeeBagOcr(blocks: readonly OcrTextBlock[]): ExtractionRe
   const candidates = new Map<BeanField, Candidate>()
   const unlabelledNotes = new Map<string, number>()
   const tableValues = geometricTableValues(blocks)
+  let clippedProducer = false
 
   const setCandidate = (
     field: BeanField,
@@ -794,7 +856,7 @@ export function parseCoffeeBagOcr(blocks: readonly OcrTextBlock[]): ExtractionRe
       unlabelledNotes.set(note, Math.max(unlabelledNotes.get(note) ?? 0, confidenceFor(block)))
     }
 
-    const tableLabels = splitTableRow(normalized)
+    const tableLabels = splitTableRow(block.text).map(normalize)
     if (
       tableLabels.length >= 3
       && /caficult|agricult|producer|productor/.test(tableLabels[0])
@@ -816,50 +878,53 @@ export function parseCoffeeBagOcr(blocks: readonly OcrTextBlock[]): ExtractionRe
     }
 
     const rowValues = splitTableRow(block.text)
-    const hasCoffeeTableContext = rowValues.length >= 2 && blocks.some(other => (
-      sameRun(block, other)
-      && /cultora|territorio|finca|farm/.test(normalize(other.text))
-      && (!block.bbox || !other.bbox || Math.abs(other.bbox.y0 - block.bbox.y0) <= 0.05)
-    ))
-    if (hasCoffeeTableContext) {
-      const thirdValue = rowValues[2] ?? blocks.find(other => (
-        sameRun(block, other)
-        && other !== block
-        && block.bbox
-        && other.bbox
-        && Math.abs(other.bbox.y0 - block.bbox.y0) <= 0.025
-        && other.bbox.x0 > block.bbox.x1
-      ))?.text
-      if (plausibleTableValue('producer', rowValues[0])) {
-        setCandidate('producer', titleCaseUppercase(rowValues[0].replace(/^de\s+/i, '')), block, 3)
+    const headerFields = rowValues.length >= 2 ? nearbyTableHeaders(block, blocks) : null
+    const rowBox = block.bbox
+    const rightFarmCell = rowValues.length === 2 && rowBox
+      ? blocks.find(other => (
+          sameRun(block, other)
+          && other.bbox
+          && Math.abs(other.bbox.y0 - rowBox.y0) <= 0.025
+          && other.bbox.x0 > rowBox.x1
+          && plausibleTableValue('finca', other.text)
+          && (headerFields?.size || hasFarmAltitudeCaption(other, blocks))
+        ))
+      : undefined
+    if (headerFields?.size || rightFarmCell) {
+      const producer = rowValues[0].replace(/^[\s"'\u2018-\u201d]*\d{1,2}[\s"'\u2018-\u201d]+/, '').replace(/^de\s+/i, '')
+      const thirdValue = rowValues[2] ?? rightFarmCell?.text
+      const validProducer = plausibleTableValue('producer', producer)
+      const validOrigin = plausibleTableValue('origin', rowValues[1])
+      const validFarm = Boolean(thirdValue && plausibleTableValue('finca', thirdValue))
+      // Only a complete row corroborated by multiple headers can outrank an explicit label.
+      const corroborated = block.bbox && headerFields && headerFields.size >= 2 && rowValues[2]
+      const strength = corroborated && validProducer && validOrigin && validFarm ? 5 : 3
+      if (validProducer) {
+        setCandidate('producer', titleCaseUppercase(producer), block, strength)
       }
-      if (plausibleTableValue('origin', rowValues[1])) {
-        setCandidate('origin', titleCaseUppercase(rowValues[1]), block, 3)
+      if (validOrigin) {
+        setCandidate('origin', titleCaseUppercase(rowValues[1]), block, strength)
       }
-      if (thirdValue && plausibleTableValue('finca', thirdValue)) {
-        setCandidate('finca', titleCaseUppercase(thirdValue).replace(/^Bellavista$/i, 'Bella Vista'), block, 3)
+      if (thirdValue && validFarm) {
+        setCandidate('finca', titleCaseUppercase(thirdValue).replace(/^Bellavista$/i, 'Bella Vista'), block, strength)
       }
     }
 
     const standaloneAltitude = parseStandaloneAltitude(block.text)
     if (standaloneAltitude !== null) setCandidate('altitude_masl', standaloneAltitude, block, 2)
     const bareAltitude = /^\d{3,4}$/.test(normalized) ? parseAltitude(block.text) : null
-    if (bareAltitude !== null && blocks.some(other => (
-      other !== block
-      && /^(?:m|ma|ms|masl|msnm)$/.test(normalize(other.text))
-      && (
-        (block.bbox && other.bbox
-          && Math.abs(other.bbox.y0 - block.bbox.y0) <= 0.05
-          && Math.max(0, block.bbox.x0 - other.bbox.x1, other.bbox.x0 - block.bbox.x1) <= 0.1)
-        || (
-          sameRun(block, other)
-          && typeof block.order === 'number'
-          && typeof other.order === 'number'
-          && Math.abs(block.order - other.order) <= 2
-        )
-      )
-    ))) {
-      setCandidate('altitude_masl', bareAltitude, block, 1)
+    if (bareAltitude !== null) {
+      for (const unit of blocks) {
+        if (unit === block) continue
+        const strength = splitAltitudeUnitStrength(block, unit)
+        if (strength === 1) {
+          setCandidate('altitude_masl', bareAltitude, block, strength)
+          break
+        }
+        if (strength === 0) {
+          setCandidate('altitude_masl', bareAltitude, { ...unit, confidence: 0.5 }, strength)
+        }
+      }
     }
 
     const standaloneRoast = ROAST_ALIASES[normalized]
@@ -962,6 +1027,11 @@ export function parseCoffeeBagOcr(blocks: readonly OcrTextBlock[]): ExtractionRe
           ? crossPassOriginContinuation(blocks, block, valueBlock)
           : undefined)
       if (continuation && /[,/-]\s*$/.test(rawValue)) rawValue = `${rawValue} ${continuation.text}`
+    }
+
+    if (match.field === 'producer' && /^\p{L}$/u.test(cleanValue(rawValue))) {
+      clippedProducer = true
+      continue
     }
 
     if (match.field === 'producer' && rawValue && normalize(rawValue).split(' ').length <= 3) {
@@ -1085,20 +1155,27 @@ export function parseCoffeeBagOcr(blocks: readonly OcrTextBlock[]): ExtractionRe
   }
 
   const foundFields = Object.keys(confidence)
+  const fieldWarnings: string[] = []
+  if (candidates.get('altitude_masl')?.strength === 0) {
+    fieldWarnings.push('Check the altitude. Its unit was unclear on the label.')
+  }
+  if (clippedProducer && !bean.producer) {
+    fieldWarnings.push('Check the producer. Its name could not be read in full.')
+  }
   if (foundFields.length === 0) {
     return {
       bean,
       confidence,
       status: 'empty',
-      warnings: ['No explicitly labelled coffee details were found. Please review and complete the profile.'],
+      warnings: ['No explicitly labelled coffee details were found. Please review and complete the profile.', ...fieldWarnings],
     }
   }
 
-  const complete = bean.process !== 'unknown' && bean.roast_level !== 'unknown'
+  const complete = bean.process !== 'unknown' && bean.roast_level !== 'unknown' && fieldWarnings.length === 0
   return {
     bean,
     confidence,
     status: complete ? 'complete' : 'partial',
-    warnings: complete ? [] : ['Some coffee details could not be read. Please review and complete the profile.'],
+    warnings: complete ? [] : ['Some coffee details could not be read. Please review and complete the profile.', ...fieldWarnings],
   }
 }
