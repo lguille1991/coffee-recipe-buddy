@@ -4,10 +4,8 @@ import { useState } from 'react'
 import {
   CircleDot,
   Droplets,
-  Play,
   Ratio,
   Scale,
-  Square,
   Thermometer,
   Timer,
 } from 'lucide-react'
@@ -22,7 +20,6 @@ import {
   GRINDER_IDS,
 } from '@/types/recipe'
 import { formatGrinderSettingForDisplay } from '@/lib/grinder-converter'
-import { formatElapsed } from '../_hooks/useWakeLockTimer'
 
 const SYMPTOM_OPTIONS: { value: Symptom; emoji: string; label: string }[] = [
   { value: 'too_acidic', emoji: '☀️', label: 'Too acidic' },
@@ -237,56 +234,36 @@ export function RecipeGrindSettingsCard({
 }
 
 function RecipeStepCards({
-  activeStepIndex,
   adjustment,
-  getStepProgress,
   recipe,
 }: {
-  activeStepIndex: number
   adjustment?: AdjustmentMetadata
-  getStepProgress?: (index: number) => number
   recipe: RecipeWithAdjustment
 }) {
   const ratioChanged = adjustment?.variable_changed === 'ratio'
 
   return (
     <div className="flex flex-col gap-2 md:gap-3">
-      {recipe.steps.map((step, index) => {
-        const isActive = activeStepIndex === index
-        const isPast = activeStepIndex > index
-        const progress = getStepProgress?.(index) ?? 0
-
-        return (
-          <div
-            key={step.step}
-            aria-current={isActive ? 'step' : undefined}
-            className={`relative overflow-hidden rounded-2xl p-4 md:p-6 flex gap-3 transition-all duration-300 ${
-              ratioChanged ? 'bg-[var(--warning-bg)]' : 'bg-[var(--card)]'
-            } ${isActive ? 'ring-2 ring-[var(--foreground)] scale-[1.01]' : ''} ${isPast ? 'opacity-50' : ''}`}
-          >
-            {isActive && (
-              <div
-                className="absolute inset-0 bg-[var(--foreground)]/[0.06] pointer-events-none transition-[width] duration-1000 ease-linear rounded-2xl"
-                style={{ width: `${progress * 100}%` }}
-              />
-            )}
-
-            <div className="w-7 h-7 rounded-full bg-[var(--foreground)] text-[var(--background)] flex items-center justify-center text-xs font-bold shrink-0 relative">
-              {step.step}
-            </div>
-
-            <div className="flex-1 relative">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <p className="ui-card-title" data-testid={`brew-time-${step.step}`}>{step.time}</p>
-                <p className="ui-body-muted" data-testid={`water-amount-${step.step}`}>
-                  +{step.water_poured_g}g → <span className="font-bold">{step.water_accumulated_g}g</span>
-                </p>
-              </div>
-              <p className="ui-body-muted leading-relaxed" data-testid={`brew-step-action-${step.step}`}>{step.action}</p>
-            </div>
+      {recipe.steps.map(step => (
+        <div
+          key={step.step}
+          className={`rounded-2xl p-4 md:p-6 flex gap-3 ${ratioChanged ? 'bg-[var(--warning-bg)]' : 'bg-[var(--card)]'}`}
+        >
+          <div className="w-7 h-7 rounded-full bg-[var(--foreground)] text-[var(--background)] flex items-center justify-center text-xs font-bold shrink-0 relative">
+            {step.step}
           </div>
-        )
-      })}
+
+          <div className="flex-1 relative">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <p className="ui-card-title" data-testid={`brew-time-${step.step}`}>{step.time}</p>
+              <p className="ui-body-muted" data-testid={`water-amount-${step.step}`}>
+                +{step.water_poured_g}g → <span className="font-bold">{step.water_accumulated_g}g</span>
+              </p>
+            </div>
+            <p className="ui-body-muted leading-relaxed" data-testid={`brew-step-action-${step.step}`}>{step.action}</p>
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -305,63 +282,7 @@ export function StaticRecipeStepsSection({
       </div>
 
       <RecipeStepCards
-        activeStepIndex={-1}
         adjustment={adjustment}
-        recipe={recipe}
-      />
-    </div>
-  )
-}
-
-export function BrewRecipeStepsSection({
-  activeStepIndex,
-  adjustment,
-  elapsedSeconds,
-  getStepProgress,
-  onToggleTimer,
-  recipe,
-  timerOverrun,
-  timerRunning,
-}: {
-  activeStepIndex: number
-  adjustment?: AdjustmentMetadata
-  elapsedSeconds: number
-  getStepProgress: (index: number) => number
-  onToggleTimer: () => void
-  recipe: RecipeWithAdjustment
-  timerOverrun: boolean
-  timerRunning: boolean
-}) {
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-2 md:mb-4">
-        <h3 className="ui-overline">Brew Steps</h3>
-        <div className="flex items-center gap-2">
-          {(timerRunning || elapsedSeconds > 0) && (
-            <span role="timer" aria-label="Elapsed brew time" className={`text-sm font-mono font-semibold tabular-nums ${timerOverrun ? 'ui-text-danger' : 'text-[var(--foreground)]'}`}>
-              {formatElapsed(elapsedSeconds)}
-            </span>
-          )}
-          <button
-            onClick={onToggleTimer}
-            data-testid="toggle-brew-timer"
-            className="ui-focus-ring size-11 rounded-full bg-[var(--foreground)] text-[var(--background)] flex items-center justify-center active:opacity-70"
-            aria-label={timerRunning ? 'Stop timer' : 'Start timer'}
-          >
-            {timerRunning
-              ? <Square size={12} fill="currentColor" />
-              : <Play size={12} fill="currentColor" className="translate-x-px" />}
-          </button>
-        </div>
-      </div>
-
-      <p role="status" className="sr-only">
-        {activeStepIndex >= 0 ? `Step ${activeStepIndex + 1}. ${recipe.steps[activeStepIndex]?.action}` : ''}
-      </p>
-      <RecipeStepCards
-        activeStepIndex={activeStepIndex}
-        adjustment={adjustment}
-        getStepProgress={getStepProgress}
         recipe={recipe}
       />
     </div>

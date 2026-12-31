@@ -9,6 +9,8 @@ function BottomNav() {
   const pathname = usePathname()
   const { requestNavigate } = useNavGuard()
 
+  if (pathname === '/recipe/brew' || /^\/recipes\/[^/]+\/brew$/.test(pathname)) return null
+
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 flex justify-center px-3 pb-[var(--mobile-nav-safe-gap)] pt-2 pointer-events-none">
       <div className="pointer-events-auto flex w-full max-w-md items-center gap-1 rounded-[36px] border border-[color:color-mix(in_srgb,var(--border)_72%,transparent)] bg-[color:color-mix(in_srgb,var(--card)_82%,transparent)] px-2 py-2 shadow-[0_18px_40px_rgba(15,23,42,0.18)] backdrop-blur-xl">

@@ -2,16 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import ConfirmSheet from '@/components/ConfirmSheet'
+import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useNavGuard } from '@/components/NavGuardContext'
 import {
-  BrewRecipeStepsSection,
+  StaticRecipeStepsSection,
   RecipeGrindSettingsCard,
   RecipeParametersSection,
 } from '@/app/recipe/_components/RecipeSessionSections'
 import { useWakeLockTimer } from '@/app/recipe/_hooks/useWakeLockTimer'
 import { useProfile } from '@/hooks/useProfile'
 import type { RecipeWithAdjustment } from '@/types/recipe'
+import GuidedBrewStep from './GuidedBrewStep'
+import styles from './BrewMode.module.css'
 import { shouldGuardBrewExit } from './brew-session'
 
 type BrewModeClientProps = {
@@ -26,6 +28,9 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
   const { setGuard } = useNavGuard()
   const [pendingNavHref, setPendingNavHref] = useState<string | null>(null)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const backButtonRef = useRef<HTMLButtonElement>(null)
+  const exitTriggerRef = useRef<HTMLElement | null>(null)
+  const exitDialogRef = useRef<HTMLDialogElement>(null)
   const pendingHistoryDeltaRef = useRef<number | null>(null)
   const exitBypassRef = useRef(false)
   const confirmingBrowserExitRef = useRef(false)
@@ -34,12 +39,11 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
   const {
     activeStepIndex,
     elapsedSeconds,
-    getStepProgress,
     resetTimer,
     startTimer,
     stopTimer,
-    timerOverrun,
     timerRunning,
+    totalTimeSeconds,
   } = useWakeLockTimer(
     brewRecipe.parameters.total_time,
     brewRecipe.steps.map(step => step.time),
@@ -97,6 +101,29 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
     return () => window.removeEventListener('popstate', handlePopState)
   }, [exitGuardActive])
 
+  useEffect(() => {
+    const dialog = exitDialogRef.current
+    if (!showExitConfirm || !dialog) return
+
+    const focused = document.activeElement
+    if (!exitTriggerRef.current && focused instanceof HTMLElement && focused !== document.body) {
+      exitTriggerRef.current = focused
+    }
+
+    dialog.showModal()
+    return () => dialog.close()
+  }, [showExitConfirm])
+
+  function handleCancelExit() {
+    exitDialogRef.current?.close()
+    const trigger = exitTriggerRef.current ?? backButtonRef.current
+    trigger?.focus()
+    exitTriggerRef.current = null
+    setShowExitConfirm(false)
+    setPendingNavHref(null)
+    pendingHistoryDeltaRef.current = null
+  }
+
   function handleTimerToggle() {
     if (timerRunning) {
       stopTimer()
@@ -108,6 +135,7 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
 
   function handleBack() {
     if (exitGuardActive) {
+      exitTriggerRef.current = backButtonRef.current
       setPendingNavHref(recipeHref)
       pendingHistoryDeltaRef.current = null
       setShowExitConfirm(true)
@@ -144,78 +172,64 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <div className="h-12" />
-
-      <div className="flex items-center justify-between px-4 sm:px-6 pb-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleBack}
-            className="min-h-10 min-w-10 p-2 -ml-2 flex items-center justify-center"
-            aria-label="Go back"
-          >
-            <svg className="ui-icon-action" viewBox="0 0 20 20" fill="none">
-              <path d="M12 15L7 10L12 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
-          <div>
-            <p className="ui-section-title">Brew Mode</p>
-            <p className="ui-body-muted">{beanLabel}</p>
-          </div>
+    <div className={styles.screen}>
+      <header className="mb-3 flex items-center gap-3 sm:mb-5">
+        <button
+          type="button"
+          ref={backButtonRef}
+          onClick={handleBack}
+          className="ui-button-ghost size-11 shrink-0 !p-0"
+          aria-label="Back to recipe details"
+        >
+          <ArrowLeft size={20} aria-hidden="true" />
+        </button>
+        <div className="min-w-0">
+          <p className="ui-overline wrap-anywhere">Brew Mode &middot; {beanLabel}</p>
+          <h1 className="text-xl font-semibold leading-tight wrap-anywhere sm:text-2xl">{brewRecipe.display_name}</h1>
         </div>
-      </div>
+      </header>
 
-      <div className="flex-1 px-4 sm:px-6 flex flex-col gap-4 pb-52 overflow-y-auto">
-        <div>
-          <h1 className="ui-page-title-hero">{brewRecipe.display_name}</h1>
-          <p className="ui-body-muted mt-1.5 leading-relaxed">{brewRecipe.objective}</p>
-        </div>
-
-        <RecipeParametersSection
-          preferredGrinder={preferredGrinder}
-          recipe={brewRecipe}
-        />
-
-        <RecipeGrindSettingsCard
-          preferredGrinder={preferredGrinder}
-          recipe={brewRecipe}
-        />
-
-        <BrewRecipeStepsSection
-          activeStepIndex={activeStepIndex}
-          elapsedSeconds={elapsedSeconds}
-          getStepProgress={getStepProgress}
-          onToggleTimer={handleTimerToggle}
-          recipe={brewRecipe}
-          timerOverrun={timerOverrun}
-          timerRunning={timerRunning}
-        />
-      </div>
-
-      <div className="fixed bottom-0 left-0 right-0 lg:left-56">
-        <div className="w-full px-4 sm:px-6 md:max-w-2xl md:mx-auto lg:max-w-3xl xl:max-w-5xl xl:px-8 pb-[calc(env(safe-area-inset-bottom)+5.3125rem)] lg:pb-6 pt-3 bg-[var(--background)]/95 backdrop-blur-sm border-t border-[var(--border)]">
-          <button
-            onClick={handleBack}
-            className="w-full ui-button-secondary"
-          >
-            Back to recipe details
-          </button>
-        </div>
-      </div>
-
-      <ConfirmSheet
-        open={showExitConfirm}
-        title="Leave brew mode?"
-        message="Leaving brew mode will stop and reset the timer for this session."
-        confirmLabel="Leave Brew Mode"
-        destructive
-        onConfirm={handleConfirmExit}
-        onCancel={() => {
-          setShowExitConfirm(false)
-          setPendingNavHref(null)
-          pendingHistoryDeltaRef.current = null
-        }}
+      <GuidedBrewStep
+        activeStepIndex={activeStepIndex}
+        elapsedSeconds={elapsedSeconds}
+        onToggleTimer={handleTimerToggle}
+        recipe={brewRecipe}
+        targetReached={totalTimeSeconds > 0 && elapsedSeconds >= totalTimeSeconds}
+        timerRunning={timerRunning}
       />
+
+      <details className="group mt-3 rounded-2xl border border-[var(--border)] sm:mt-5">
+        <summary className="ui-focus-ring flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 font-medium [&::-webkit-details-marker]:hidden">
+          Recipe setup and brew steps
+          <ChevronDown size={18} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 px-4 pb-4">
+          <p className="ui-body-muted">{brewRecipe.objective}</p>
+          <RecipeParametersSection preferredGrinder={preferredGrinder} recipe={brewRecipe} />
+          <RecipeGrindSettingsCard preferredGrinder={preferredGrinder} recipe={brewRecipe} />
+          <StaticRecipeStepsSection recipe={brewRecipe} />
+        </div>
+      </details>
+
+      <dialog
+        ref={exitDialogRef}
+        aria-labelledby="brew-exit-title"
+        aria-describedby="brew-exit-description"
+        onCancel={event => {
+          event.preventDefault()
+          handleCancelExit()
+        }}
+        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-auto rounded-3xl border border-[var(--border)] bg-[var(--card)] p-5 text-[var(--foreground)] backdrop:bg-black/50"
+      >
+        <h2 id="brew-exit-title" className="ui-sheet-title mb-1">Leave brew mode?</h2>
+        <p id="brew-exit-description" className="ui-sheet-body mb-5">
+          Leaving brew mode will stop and reset the timer for this session.
+        </p>
+        <div className="flex flex-col gap-2">
+          <button type="button" onClick={handleCancelExit} className="ui-button-secondary">Cancel</button>
+          <button type="button" onClick={handleConfirmExit} className="ui-button-danger-solid">Leave Brew Mode</button>
+        </div>
+      </dialog>
     </div>
   )
 }

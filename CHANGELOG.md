@@ -1,3 +1,7 @@
+## 2.2.1 - 2026-12-31
+
+- Guided Brew Mode now puts the current step, water amounts, and timer together, with recipe setup available on demand. Each supported brewing method has its own icon and label. Brief transitions respect reduced-motion settings.
+
 ## 2.2.0 - 2026-12-31
 
 - Generate a coffee recipe from manual bean details or a bag scan and use the guided brew timer without an account. Sign in to save a recipe to your library.

@@ -1,0 +1,91 @@
+.screen {
+  max-width: 42rem;
+  margin-inline: auto;
+  padding-block: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-bottom));
+  padding-inline: max(0px, calc(env(safe-area-inset-left) - 1rem))
+    max(0px, calc(env(safe-area-inset-right) - 1rem));
+}
+
+.panel {
+  padding: clamp(0.875rem, 4vw, 1.75rem);
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  background: var(--card);
+}
+
+.stepLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+  align-items: center;
+}
+
+.brewer {
+  display: grid;
+  justify-items: center;
+  width: clamp(5rem, 24vw, 8rem);
+  padding-block: 0.5rem;
+  text-align: center;
+}
+
+.brewerIcon {
+  width: clamp(3rem, 13vw, 4.5rem);
+  height: auto;
+}
+
+.brewerLabel {
+  font-size: 0.75rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.instruction {
+  grid-column: 1 / -1;
+  min-block-size: 2lh;
+  font-size: clamp(1rem, 3.5vw, 1.25rem);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .screen {
+    padding-block-start: 2.5rem;
+  }
+
+  .stepLayout {
+    grid-template-rows: minmax(5rem, auto) 1fr;
+  }
+
+  .brewer {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .instruction {
+    grid-column: 1;
+    align-self: start;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stepChange {
+    animation: step-in 220ms ease-out;
+  }
+
+  .artworkStart {
+    animation: brewer-in 350ms ease-out;
+  }
+
+  @keyframes brewer-in {
+    from {
+      transform: translateY(-4px) rotate(-3deg);
+    }
+  }
+
+  @keyframes step-in {
+    from {
+      opacity: 0.6;
+      transform: translateY(3px);
+    }
+  }
+}
