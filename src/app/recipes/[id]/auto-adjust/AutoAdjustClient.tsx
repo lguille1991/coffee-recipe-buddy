@@ -203,7 +203,7 @@ export default function AutoAdjustClient({ id, sourceRecipe }: AutoAdjustClientP
             onChange={e => setIntent(e.target.value)}
             maxLength={500}
             rows={3}
-            placeholder="e.g. Make it sweeter and rounder, slightly coarser grind for a lazy morning..."
+            placeholder="e.g. Too sour, tastes flat, or drains too slowly"
             className="ui-textarea"
           />
           <p className="ui-meta text-right mt-1">{intent.length}/500</p>

@@ -23,7 +23,6 @@ export const AUTO_ADJUST_SOURCE_SELECT = [
   'id',
   'user_id',
   'method',
-  'bean_info',
   'current_recipe_json',
 ].join(', ')
 

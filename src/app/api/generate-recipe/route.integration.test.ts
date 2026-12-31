@@ -1,29 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { BASE_RECIPE } from '@/lib/__tests__/fixtures'
 
-const {
-  createClientMock,
-  createCompletionMock,
-  createOpenRouterClientMock,
-  buildAuthenticatedOpenRouterUserIdMock,
-  attachGuestOpenRouterCookieMock,
-} = vi.hoisted(() => ({
-  createClientMock: vi.fn(),
-  createCompletionMock: vi.fn(),
-  createOpenRouterClientMock: vi.fn(),
-  buildAuthenticatedOpenRouterUserIdMock: vi.fn(),
-  attachGuestOpenRouterCookieMock: vi.fn(),
-}))
+const createClientMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: createClientMock,
-}))
-
-vi.mock('@/lib/openrouter', () => ({
-  createOpenRouterClient: createOpenRouterClientMock,
-  buildAuthenticatedOpenRouterUserId: buildAuthenticatedOpenRouterUserIdMock,
-  getGuestOpenRouterUserId: vi.fn(),
-  attachGuestOpenRouterCookie: attachGuestOpenRouterCookieMock,
 }))
 
 import { POST } from './route'
@@ -38,31 +18,13 @@ function createSupabaseClient() {
   }
 }
 
-describe('POST /api/generate-recipe (integration validator path)', () => {
+describe('POST /api/generate-recipe (deterministic integration)', () => {
   beforeEach(() => {
     createClientMock.mockReset()
-    createCompletionMock.mockReset()
-    createOpenRouterClientMock.mockReset()
-    buildAuthenticatedOpenRouterUserIdMock.mockReset()
-    attachGuestOpenRouterCookieMock.mockReset()
-
     createClientMock.mockResolvedValue(createSupabaseClient())
-    buildAuthenticatedOpenRouterUserIdMock.mockReturnValue('crp:test-user')
-    attachGuestOpenRouterCookieMock.mockImplementation((response: Response) => response)
-    createOpenRouterClientMock.mockReturnValue({
-      chat: {
-        completions: {
-          create: createCompletionMock,
-        },
-      },
-    })
   })
 
-  it('returns 200 with real validateRecipe after deterministic grind override', async () => {
-    createCompletionMock.mockResolvedValue({
-      choices: [{ message: { content: JSON.stringify(BASE_RECIPE) } }],
-    })
-
+  it('returns 200 with the deterministic recipe', async () => {
     const request = new Request('http://localhost/api/generate-recipe', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -89,11 +51,7 @@ describe('POST /api/generate-recipe (integration validator path)', () => {
     expect(body.parameters.temperature_c).toBe(95)
   })
 
-  it('returns 200 in four_six mode with real validateRecipe', async () => {
-    createCompletionMock.mockResolvedValue({
-      choices: [{ message: { content: JSON.stringify(BASE_RECIPE) } }],
-    })
-
+  it('returns a deterministic four_six recipe', async () => {
     const request = new Request('http://localhost/api/generate-recipe', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

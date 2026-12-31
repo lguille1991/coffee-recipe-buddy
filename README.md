@@ -1,6 +1,6 @@
 # Coffee Recipe Buddy
 
-Mobile-first coffee recipe generation and recipe tracking built with Next.js 16, React 19, Tailwind CSS v4, Supabase SSR auth/storage, and OpenRouter-backed LLM routes.
+Mobile-first coffee recipe generation and recipe tracking built with Next.js 16, React 19, Tailwind CSS v4, and Supabase SSR auth/storage.
 
 Package/app identifier: `crp`
 
@@ -50,7 +50,7 @@ flowchart TD
   K --> M["Report results and suggest commit message"]
   R --> M
 
-  E -. "High risk: migrations, auth, APIs, RLS, OpenRouter, environment, dependencies" .-> N["Apply compatibility, security, and rollback safeguards"]
+  E -. "High risk: migrations, auth, APIs, RLS, environment, dependencies" .-> N["Apply compatibility, security, and rollback safeguards"]
   N --> F
 ```
 
@@ -68,18 +68,13 @@ flowchart TD
 Copy `.env.example` to `.env.local` and set:
 
 ```bash
-OPENROUTER_API_KEY=...
-OPENROUTER_MODEL=...
-OPENROUTER_MODEL_AUTO_ADJUST=...
 NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 ```
 
-OpenRouter model configuration is env-only for the legacy Auto Adjust flow. If `OPENROUTER_MODEL_AUTO_ADJUST` is unset, it inherits `OPENROUTER_MODEL`. If `OPENROUTER_MODEL` is also unset, the app keeps the current default model: `google/gemini-2.5-flash`.
-
 Coffee-bag OCR is self-hosted under `/ocr/v7/`, starts only after the user selects an image, and processes the image in the browser. The compressed color photo is uploaded to Supabase only if the user saves a coffee profile with its image. See [`docs/ocr-assets.md`](docs/ocr-assets.md) for asset versions, licenses, and checksums.
 
-For local development, set these in `.env.local`. For Vercel, add them as project environment variables per environment. Changing a Vercel env var requires a redeploy before the new model selection takes effect.
+For local development, set these in `.env.local`. For Vercel, add them as project environment variables per environment. Changing a Vercel env var requires a redeploy before the new values take effect.
 
 The settings screen also renders `NEXT_PUBLIC_APP_VERSION`. Set it if you want the in-app version label to be populated, typically to the same value as `package.json`.
 
@@ -123,15 +118,6 @@ This repo uses `@supabase/ssr`, not `@supabase/auth-helpers-nextjs`.
 - `DELETE /api/share/[token]/comments/[id]`
 - `POST /api/share/[token]/clone`
 - `GET|PATCH /api/profile`
-
-## OpenRouter tracking
-
-All OpenRouter-backed routes send app attribution headers and a stable `user` identifier for usage analytics.
-
-- Authenticated requests use `crp:<supabase-user-id>`
-- Guest requests use `guest:<persistent-cookie-id>`
-
-This is handled centrally in `src/lib/openrouter.ts`.
 
 ## Project structure
 
