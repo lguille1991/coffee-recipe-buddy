@@ -34,6 +34,7 @@ export default async function HomePage() {
         <h1 className="ui-page-title-hero">Coffee Recipe Buddy</h1>
         <p className="ui-body-muted mt-1">
           {greeting}
+          {!user && ' Generate a recipe and brew with a timer. Sign in to save it.'}
         </p>
       </div>
 

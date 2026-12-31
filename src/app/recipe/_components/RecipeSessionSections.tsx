@@ -259,6 +259,7 @@ function RecipeStepCards({
         return (
           <div
             key={step.step}
+            aria-current={isActive ? 'step' : undefined}
             className={`relative overflow-hidden rounded-2xl p-4 md:p-6 flex gap-3 transition-all duration-300 ${
               ratioChanged ? 'bg-[var(--warning-bg)]' : 'bg-[var(--card)]'
             } ${isActive ? 'ring-2 ring-[var(--foreground)] scale-[1.01]' : ''} ${isPast ? 'opacity-50' : ''}`}
@@ -337,14 +338,14 @@ export function BrewRecipeStepsSection({
         <h3 className="ui-overline">Brew Steps</h3>
         <div className="flex items-center gap-2">
           {(timerRunning || elapsedSeconds > 0) && (
-            <span className={`text-sm font-mono font-semibold tabular-nums ${timerOverrun ? 'ui-text-danger' : 'text-[var(--foreground)]'}`}>
+            <span role="timer" aria-label="Elapsed brew time" className={`text-sm font-mono font-semibold tabular-nums ${timerOverrun ? 'ui-text-danger' : 'text-[var(--foreground)]'}`}>
               {formatElapsed(elapsedSeconds)}
             </span>
           )}
           <button
             onClick={onToggleTimer}
             data-testid="toggle-brew-timer"
-            className="w-7 h-7 rounded-full bg-[var(--foreground)] text-[var(--background)] flex items-center justify-center active:opacity-70"
+            className="ui-focus-ring size-11 rounded-full bg-[var(--foreground)] text-[var(--background)] flex items-center justify-center active:opacity-70"
             aria-label={timerRunning ? 'Stop timer' : 'Start timer'}
           >
             {timerRunning
@@ -354,6 +355,9 @@ export function BrewRecipeStepsSection({
         </div>
       </div>
 
+      <p role="status" className="sr-only">
+        {activeStepIndex >= 0 ? `Step ${activeStepIndex + 1}. ${recipe.steps[activeStepIndex]?.action}` : ''}
+      </p>
       <RecipeStepCards
         activeStepIndex={activeStepIndex}
         adjustment={adjustment}

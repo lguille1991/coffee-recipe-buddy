@@ -11,15 +11,16 @@ import {
 } from '@/app/recipe/_components/RecipeSessionSections'
 import { useWakeLockTimer } from '@/app/recipe/_hooks/useWakeLockTimer'
 import { useProfile } from '@/hooks/useProfile'
-import type { SavedRecipe } from '@/types/recipe'
+import type { RecipeWithAdjustment } from '@/types/recipe'
 import { shouldGuardBrewExit } from './brew-session'
 
 type BrewModeClientProps = {
-  id: string
-  recipe: SavedRecipe
+  recipeHref: string
+  beanLabel: string
+  recipe: RecipeWithAdjustment
 }
 
-export default function BrewModeClient({ id, recipe }: BrewModeClientProps) {
+export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewRecipe }: BrewModeClientProps) {
   const router = useRouter()
   const { preferredGrinder } = useProfile()
   const { setGuard } = useNavGuard()
@@ -30,7 +31,6 @@ export default function BrewModeClient({ id, recipe }: BrewModeClientProps) {
   const confirmingBrowserExitRef = useRef(false)
   const historyTrapEnabledRef = useRef(false)
 
-  const brewRecipe = recipe.current_recipe_json
   const {
     activeStepIndex,
     elapsedSeconds,
@@ -108,24 +108,13 @@ export default function BrewModeClient({ id, recipe }: BrewModeClientProps) {
 
   function handleBack() {
     if (exitGuardActive) {
-      setPendingNavHref(`/recipes/${id}`)
+      setPendingNavHref(recipeHref)
       pendingHistoryDeltaRef.current = null
       setShowExitConfirm(true)
       return
     }
 
-    router.push(`/recipes/${id}`)
-  }
-
-  function handleOpenRecipeDetails() {
-    if (exitGuardActive) {
-      setPendingNavHref(`/recipes/${id}`)
-      pendingHistoryDeltaRef.current = null
-      setShowExitConfirm(true)
-      return
-    }
-
-    router.push(`/recipes/${id}`)
+    router.push(recipeHref)
   }
 
   function handleConfirmExit() {
@@ -171,7 +160,7 @@ export default function BrewModeClient({ id, recipe }: BrewModeClientProps) {
           </button>
           <div>
             <p className="ui-section-title">Brew Mode</p>
-            <p className="ui-body-muted">{recipe.bean_info.bean_name ?? recipe.bean_info.origin ?? 'Saved recipe'}</p>
+            <p className="ui-body-muted">{beanLabel}</p>
           </div>
         </div>
       </div>
@@ -206,7 +195,7 @@ export default function BrewModeClient({ id, recipe }: BrewModeClientProps) {
       <div className="fixed bottom-0 left-0 right-0 lg:left-56">
         <div className="w-full px-4 sm:px-6 md:max-w-2xl md:mx-auto lg:max-w-3xl xl:max-w-5xl xl:px-8 pb-[calc(env(safe-area-inset-bottom)+5.3125rem)] lg:pb-6 pt-3 bg-[var(--background)]/95 backdrop-blur-sm border-t border-[var(--border)]">
           <button
-            onClick={handleOpenRecipeDetails}
+            onClick={handleBack}
             className="w-full ui-button-secondary"
           >
             Back to recipe details

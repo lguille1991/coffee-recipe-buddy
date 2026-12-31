@@ -19,5 +19,11 @@ export default async function BrewModePage({ params }: Params) {
     notFound()
   }
 
-  return <BrewModeClient id={id} recipe={initialRecipe} />
+  return (
+    <BrewModeClient
+      recipeHref={`/recipes/${id}`}
+      beanLabel={initialRecipe.bean_info.bean_name ?? initialRecipe.bean_info.origin ?? 'Saved recipe'}
+      recipe={initialRecipe.current_recipe_json}
+    />
+  )
 }

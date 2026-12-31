@@ -1,3 +1,7 @@
+## 2.2.0 - 2026-12-31
+
+- Generate a coffee recipe from manual bean details or a bag scan and use the guided brew timer without an account. Sign in to save a recipe to your library.
+
 ## 2.1.3 - 2026-12-31
 
 - Saved-recipe Auto Adjust now scales recipes and handles supported brewing symptoms without an external model. Unsupported requests show examples of adjustments you can try.

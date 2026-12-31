@@ -15,7 +15,6 @@ const { pushMock, recognizeMock, compressMock, assertSupportedMock, setExtractio
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn() }) }))
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'user-1' }, loading: false }) }))
 vi.mock('@/lib/image-compressor', () => ({ compressImage: compressMock }))
 vi.mock('@/lib/browser-ocr', () => ({ assertSupportedOcrImage: assertSupportedMock, recognizeCoffeeBag: recognizeMock }))
 vi.mock('@/lib/recipe-session-storage', () => ({
@@ -45,7 +44,7 @@ describe('ScanPage', () => {
     document.body.innerHTML = ''
   })
 
-  it('runs local OCR and does not call the removed extraction endpoint', async () => {
+  it('runs local OCR as a guest without calling an extraction endpoint', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
     act(() => root.render(<ScanPage />))
     const input = container.querySelector('[data-testid="coffee-photo-file-input"]') as HTMLInputElement

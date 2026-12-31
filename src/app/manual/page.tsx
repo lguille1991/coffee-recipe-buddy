@@ -64,6 +64,7 @@ function PickerField<T extends string>({
           <button
             key={opt.value}
             type="button"
+            aria-pressed={value === opt.value}
             onClick={() => onChange(opt.value)}
             data-testid={`${testIdBase}-${opt.value}`}
             className={`ui-chip ${
@@ -140,10 +141,6 @@ export default function ManualPage() {
   const [errors, setErrors] = useState<{ process?: string; roastLevel?: string; altitude?: string; roastDate?: string }>({})
 
   useEffect(() => {
-    if (!authLoading && !user) router.replace('/auth?returnTo=/manual')
-  }, [user, authLoading, router])
-
-  useEffect(() => {
     if (profile?.default_volume_ml) {
       startTransition(() => {
         setTargetVolume(String(profile.default_volume_ml))
@@ -200,7 +197,7 @@ export default function ManualPage() {
     recipeSessionStorage.clearSelectedCoffeeProfileId()
     recipeSessionStorage.clearSelectedMethod()
     recipeSessionStorage.setSelectedBrewGoal(brewGoal)
-    recipeSessionStorage.setRecipeFlowSource('manual')
+    recipeSessionStorage.setRecipeFlowSource(user ? 'manual' : 'generated')
 
     const vol = parseInt(targetVolume, 10)
     if (vol > 0) {
@@ -219,14 +216,6 @@ export default function ManualPage() {
   }
 
   const hasRequiredFields = process !== '' && roastLevel !== ''
-
-  if (authLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[var(--foreground)] border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -374,6 +363,7 @@ export default function ManualPage() {
               <button
                 key={option.value}
                 type="button"
+                aria-pressed={brewGoal === option.value}
                 onClick={() => setBrewGoal(option.value)}
                 data-testid={`brew-goal-${option.value}`}
                 className={`rounded-xl border p-3 text-left transition-colors ${
@@ -412,6 +402,7 @@ export default function ManualPage() {
           <div className="ui-surface-field p-3 flex items-center gap-2">
             <input
               id="manual-note-input"
+              aria-label="Add a tasting note"
               type="text"
               value={noteInput}
               onChange={e => setNoteInput(e.target.value)}
@@ -473,6 +464,7 @@ export default function ManualPage() {
         <div className="w-full px-4 sm:px-6 md:max-w-2xl md:mx-auto md:px-8 lg:max-w-3xl xl:max-w-5xl xl:px-8">
           <button
             onClick={handleSubmit}
+            disabled={authLoading}
             data-testid="continue-to-methods"
             className={`w-full ui-button-primary font-semibold ${
               hasRequiredFields
