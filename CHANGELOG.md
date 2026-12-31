@@ -1,3 +1,7 @@
+## 2.1.2 - 2026-12-31
+
+- Improved coffee-bag OCR field matching in label grids and flagged uncertain altitude units and clipped producer names for review.
+
 ## 2.1.1 - 2026-07-30
 
 - Fixed coffee-bag scanning for bilingual Spanish/English labels, including washed-process, variety, and farm/location details on labels such as Loma Verde Colombia.

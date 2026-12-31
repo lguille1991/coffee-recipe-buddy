@@ -581,4 +581,88 @@ describe('parseCoffeeBagOcr', () => {
       'pu-erh tea',
     ]))
   })
+
+  it('prefers a coherent coffee table row over nearby marketing and packed altitude text', () => {
+    const result = parseCoffeeBagOcr([
+      { text: 'Cafes Especiales Del Tr\u00f3pico', confidence: 96, source: 'full-color', order: 6, bbox: { x0: 0.30, y0: 0.61, x1: 0.50, y1: 0.64 } },
+      { text: '"4" FAMILIA PLAZAS | ACEVEDO-HUILA. | BELLAVISTA', confidence: 74, source: 'full-color', order: 7, bbox: { x0: 0.263, y0: 0.642, x1: 0.699, y1: 0.668 } },
+      { text: 'CASICULTORA TERRITORIO', confidence: 34, source: 'full-color', order: 9, bbox: { x0: 0.330, y0: 0.666, x1: 0.531, y1: 0.682 } },
+      { text: 'FINCA 17 50MSNM', confidence: 31, source: 'middle', order: 26, bbox: { x0: 0.616, y0: 0.667, x1: 0.699, y1: 0.675 } },
+    ])
+
+    expect(result.bean).toMatchObject({
+      producer: 'Familia Plazas',
+      origin: 'Acevedo-Huila',
+      finca: 'Bella Vista',
+    })
+    expect(parseCoffeeBagOcr([{ text: 'FINCA 17 50MSNM' }]).bean.finca).toBeUndefined()
+  })
+
+
+  it('keeps explicit labels when a nearby row has no corroborating table headers', () => {
+    const result = parseCoffeeBagOcr([
+      { text: 'LUIS MORA | HUILA | EL PORVENIR', confidence: 90, source: 'full-color', order: 0, bbox: { x0: 0.2, y0: 0.40, x1: 0.8, y1: 0.42 } },
+      { text: 'Finca El Roble', confidence: 90, source: 'full-color', order: 1, bbox: { x0: 0.2, y0: 0.42, x1: 0.8, y1: 0.44 } },
+      { text: 'Productor: Ana Torres', confidence: 90, source: 'full-color', order: 2, bbox: { x0: 0.2, y0: 0.44, x1: 0.8, y1: 0.46 } },
+      { text: 'Origen: Colombia', confidence: 90, source: 'full-color', order: 3, bbox: { x0: 0.2, y0: 0.46, x1: 0.8, y1: 0.48 } },
+    ])
+
+    expect(result.bean).toMatchObject({
+      producer: 'Ana Torres',
+      origin: 'Colombia',
+      finca: 'El Roble',
+    })
+  })
+
+
+  it('uses an altitude-bearing farm caption to associate the separate farm cell', () => {
+    const row = { text: 'ANA TORRES | HUILA', confidence: 87, source: 'middle', order: 27, bbox: { x0: 0.331, y0: 0.651, x1: 0.590, y1: 0.667 } }
+    const caption = { text: 'FINCA. 1750MSNM', confidence: 72, source: 'middle', order: 28, bbox: { x0: 0.616, y0: 0.667, x1: 0.699, y1: 0.675 } }
+    const farm = { text: 'LAS PALMAS', confidence: 96, source: 'middle', order: 29, bbox: { x0: 0.616, y0: 0.652, x1: 0.698, y1: 0.665 } }
+
+    expect(parseCoffeeBagOcr([row, caption, farm]).bean).toMatchObject({
+      producer: 'Ana Torres',
+      origin: 'Huila',
+      finca: 'Las Palmas',
+      altitude_masl: 1750,
+    })
+    expect(parseCoffeeBagOcr([caption]).bean.finca).toBeUndefined()
+    expect(parseCoffeeBagOcr([
+      row,
+      caption,
+      farm,
+      { text: 'Farm: El Roble', confidence: 86, source: 'full-color' },
+    ]).bean.finca).toBe('El Roble')
+    expect(parseCoffeeBagOcr([
+      row,
+      caption,
+      { ...farm, bbox: { ...farm.bbox, x0: 0.85, x1: 0.95 } },
+    ]).bean.finca).toBeUndefined()
+  })
+
+  it('recovers a geometrically corroborated split altitude and flags the OCR unit for review', () => {
+    const number = { text: '1200', confidence: 96, source: 'full-grayscale', order: 8, bbox: { x0: 0.521, y0: 0.203, x1: 0.655, y1: 0.238 } }
+    const unit = { text: 'mos', confidence: 74, source: 'top', order: 6, bbox: { x0: 0.660, y0: 0.210, x1: 0.704, y1: 0.257 } }
+    const result = parseCoffeeBagOcr([number, unit])
+
+    expect(result.bean.altitude_masl).toBe(1200)
+    expect(result.confidence.altitude_masl).toBeLessThan(0.7)
+    expect(result.warnings).toContain('Check the altitude. Its unit was unclear on the label.')
+    expect(parseCoffeeBagOcr([number, { ...unit, bbox: { ...unit.bbox, y0: 0.35, y1: 0.39 } }]).bean.altitude_masl).toBeUndefined()
+    expect(parseCoffeeBagOcr([number, { ...unit, text: 'g' }]).bean.altitude_masl).toBeUndefined()
+    expect(parseCoffeeBagOcr([number, { ...unit, text: 'masl / msnm' }]).bean.altitude_masl).toBe(1200)
+  })
+
+  it('flags a clipped producer initial when adjacent OCR does not supply a reliable name', () => {
+    const result = parseCoffeeBagOcr([
+      { text: 'Productor: S', confidence: 93, source: 'middle', order: 6, bbox: { x0: 0.294, y0: 0.537, x1: 0.482, y1: 0.557 } },
+      { text: 'Gu', confidence: 96, source: 'full-grayscale', order: 20, bbox: { x0: 0.541, y0: 0.542, x1: 0.584, y1: 0.560 } },
+      { text: 'tierrez', confidence: 88, source: 'full-grayscale', order: 24, bbox: { x0: 0.583, y0: 0.541, x1: 0.689, y1: 0.577 } },
+      { text: 'Frocuctor. Sa\u00fal idad', confidence: 50, source: 'full-color', order: 7, bbox: { x0: 0.293, y0: 0.535, x1: 0.688, y1: 0.582 } },
+    ])
+
+    expect(result.bean.producer).toBeUndefined()
+    expect(result.warnings).toContain('Check the producer. Its name could not be read in full.')
+  })
+
 })
