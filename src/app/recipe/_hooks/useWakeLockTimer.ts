@@ -31,6 +31,7 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
   const [timerRunning, setTimerRunning] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const startedAtRef = useRef<number | null>(null)
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null)
   const wakeLockReleaseHandlerRef = useRef<(() => void) | null>(null)
 
@@ -60,10 +61,16 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
 
     const wakeLockApi = (navigator as NavigatorWithWakeLock).wakeLock
-    if (!wakeLockApi || wakeLockRef.current) return
+    const interval = intervalRef.current
+    if (!wakeLockApi || wakeLockRef.current || interval === null) return
 
     try {
       const wakeLock = await wakeLockApi.request('screen')
+      if (intervalRef.current !== interval || document.visibilityState !== 'visible' || wakeLockRef.current) {
+        if (!wakeLock.released) await wakeLock.release()
+        return
+      }
+      if (wakeLock.released) return
       const handleRelease = () => {
         wakeLockRef.current = null
         wakeLockReleaseHandlerRef.current = null
@@ -77,51 +84,53 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
     }
   }, [])
 
+  const updateElapsed = useCallback(() => {
+    const startedAt = startedAtRef.current
+    if (startedAt !== null) {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)))
+    }
+  }, [])
+
   useEffect(() => {
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current)
+      if (intervalRef.current !== null) clearInterval(intervalRef.current)
+      intervalRef.current = null
+      startedAtRef.current = null
       void releaseWakeLock()
     }
   }, [releaseWakeLock])
 
   useEffect(() => {
     async function handleVisibilityChange() {
-      if (document.visibilityState === 'visible' && timerRunning) {
+      if (document.visibilityState === 'visible') {
+        updateElapsed()
         await requestWakeLock()
         return
       }
 
-      if (document.visibilityState !== 'visible') {
-        await releaseWakeLock()
-      }
+      await releaseWakeLock()
     }
 
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pageshow', updateElapsed)
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pageshow', updateElapsed)
     }
-  }, [releaseWakeLock, requestWakeLock, timerRunning])
+  }, [releaseWakeLock, requestWakeLock, updateElapsed])
 
   const startTimer = useCallback(() => {
-    if (intervalRef.current) return
+    if (intervalRef.current !== null) return
+    startedAtRef.current = Date.now()
     setTimerRunning(true)
-    intervalRef.current = setInterval(() => {
-      setElapsedSeconds(value => value + 1)
-    }, 1000)
+    intervalRef.current = setInterval(updateElapsed, 1000)
     void requestWakeLock()
-  }, [requestWakeLock])
+  }, [requestWakeLock, updateElapsed])
 
   const stopTimer = useCallback(() => {
-    if (intervalRef.current) clearInterval(intervalRef.current)
+    if (intervalRef.current !== null) clearInterval(intervalRef.current)
     intervalRef.current = null
-    setTimerRunning(false)
-    setElapsedSeconds(0)
-    void releaseWakeLock()
-  }, [releaseWakeLock])
-
-  const resetTimer = useCallback(() => {
-    if (intervalRef.current) clearInterval(intervalRef.current)
-    intervalRef.current = null
+    startedAtRef.current = null
     setTimerRunning(false)
     setElapsedSeconds(0)
     void releaseWakeLock()
@@ -151,7 +160,7 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
     activeStepIndex,
     elapsedSeconds,
     getStepProgress,
-    resetTimer,
+    resetTimer: stopTimer,
     startTimer,
     stopTimer,
     timerOverrun,

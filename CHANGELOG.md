@@ -1,3 +1,8 @@
+## 2.2.3 - 2027-01-01
+
+- Guided Brew Mode catches up after browser delays so the timer, brew steps, and target stay in sync.
+- If Google sign-in is canceled or fails, retry with Google or email and password while keeping the guest recipe ready to save.
+
 ## 2.2.2 - 2026-12-31
 
 - Saved recipe search keeps focus and the caret in place as results update.
