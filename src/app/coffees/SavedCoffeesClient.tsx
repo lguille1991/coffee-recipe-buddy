@@ -232,9 +232,9 @@ export default function SavedCoffeesClient() {
               </div>
             )}
 
-            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 ${selectionMode ? 'pb-44' : ''}`}>
+            <div className={`grid auto-rows-fr grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 ${selectionMode ? 'pb-44' : ''}`}>
             {profiles.map(profile => (
-              <div key={profile.id} className="space-y-2">
+              <div key={profile.id} className="flex min-w-0 wrap-anywhere">
                 {selectionMode ? (
                   <button
                     type="button"
@@ -268,7 +268,7 @@ export default function SavedCoffeesClient() {
                   <Link
                     href={`/coffees/${profile.id}`}
                     data-testid={`open-coffee-${profile.id}`}
-                    className="ui-card-interactive bg-[var(--card)] rounded-2xl p-4 flex flex-col gap-3"
+                    className="ui-card-interactive bg-[var(--card)] w-full rounded-2xl p-4 flex flex-col gap-3"
                   >
                     <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[var(--surface-strong)]">
                       {profile.primary_image?.signed_url ? (

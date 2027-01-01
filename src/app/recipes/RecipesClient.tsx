@@ -32,24 +32,29 @@ type RecipesClientProps = {
 
 export default function RecipesClient({
   initialRecipes,
-  initialPage,
+  initialPage: page,
   initialMethod,
   initialQuery,
   initialArchived,
   initialSection,
-  initialTotalPages,
+  initialTotalPages: totalPages,
 }: RecipesClientProps) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [isPending, startTransition] = useTransition()
   const [recipes, setRecipes] = useState(initialRecipes)
-  const [page] = useState(initialPage)
+  const [previousRecipes, setPreviousRecipes] = useState(initialRecipes)
   const [method, setMethod] = useState(initialMethod)
-  const [q, setQ] = useState(initialQuery)
+  const [search, setSearch] = useState({
+    value: initialQuery,
+    serverQuery: initialQuery,
+    submittedQuery: null as string | null,
+  })
   const [archived, setArchived] = useState(initialArchived)
   const [section, setSection] = useState(initialSection)
-  const [totalPages] = useState(initialTotalPages)
+  const route = JSON.stringify([initialSection, initialArchived, initialMethod, initialQuery, page])
+  const [previousRoute, setPreviousRoute] = useState(route)
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [showActionConfirm, setShowActionConfirm] = useState(false)
@@ -58,6 +63,29 @@ export default function RecipesClient({
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const initialViewportHeightRef = useRef<number | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  if (previousRecipes !== initialRecipes) {
+    setPreviousRecipes(initialRecipes)
+    setRecipes(initialRecipes)
+  }
+
+  if (previousRoute !== route) {
+    setPreviousRoute(route)
+    setMethod(initialMethod)
+    setArchived(initialArchived)
+    setSection(initialSection)
+    resetSelectionState()
+    setShowActionConfirm(false)
+  }
+
+  if (search.serverQuery !== initialQuery) {
+    // A search response can arrive while the user is already editing the next query.
+    setSearch({
+      value: search.submittedQuery === initialQuery ? search.value : initialQuery,
+      serverQuery: initialQuery,
+      submittedQuery: null,
+    })
+  }
 
   useEffect(() => {
     return () => {
@@ -88,6 +116,12 @@ export default function RecipesClient({
   }, [])
 
   function updateUrl(next: { method?: string; q?: string; page?: number; archived?: boolean; section?: string }) {
+    if (next.q === undefined && (debounceRef.current !== null || search.submittedQuery !== null)) {
+      if (debounceRef.current !== null) clearTimeout(debounceRef.current)
+      debounceRef.current = null
+      setSearch({ value: initialQuery, serverQuery: initialQuery, submittedQuery: null })
+    }
+
     const params = new URLSearchParams(searchParams.toString())
 
     if (next.method !== undefined) {
@@ -148,11 +182,14 @@ export default function RecipesClient({
 
   function handleSearchChange(value: string) {
     resetSelectionState()
-    setQ(value)
+    setSearch(current => ({ ...current, value }))
 
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
-      updateUrl({ q: value.trim(), page: 1 })
+      debounceRef.current = null
+      const query = value.trim()
+      setSearch(current => ({ ...current, submittedQuery: query }))
+      updateUrl({ q: query, page: 1 })
     }, 400)
   }
 
@@ -259,16 +296,7 @@ export default function RecipesClient({
     })
   }
 
-  const showInitialLoading = isPending && recipes.length === 0
   const canSelect = section === 'my'
-
-  if (showInitialLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[var(--foreground)] border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
 
   return (
     <div className="ui-page-shell">
@@ -341,7 +369,8 @@ export default function RecipesClient({
           <input
             type="search"
             placeholder="Search bean, origin, roaster..."
-            value={q}
+            aria-label="Search saved recipes"
+            value={search.value}
             onChange={e => handleSearchChange(e.target.value)}
             data-testid="recipe-search"
             className="ui-input pl-9"
@@ -380,7 +409,11 @@ export default function RecipesClient({
 
       <div className={`flex-1 px-4 sm:px-6 flex flex-col gap-2 md:gap-3 ${selectionMode ? 'pb-44' : 'pb-8'}`}>
         {actionError && <div className="ui-alert-danger text-sm">{actionError}</div>}
-        {!isPending && recipes.length === 0 ? (
+        {isPending && recipes.length === 0 ? (
+          <div className="flex justify-center py-10" role="status" aria-label="Loading recipes">
+            <div className="w-8 h-8 border-2 border-[var(--foreground)] border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : recipes.length === 0 ? (
           <div className="bg-[var(--card)] rounded-2xl p-8 text-center mt-4">
             <p className="ui-body-muted">No recipes found.</p>
             <Link href="/scan" className="ui-meta text-[var(--foreground)] font-medium underline mt-2 block">Scan your first bag</Link>

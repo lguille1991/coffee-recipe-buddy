@@ -1,3 +1,8 @@
+## 2.2.2 - 2026-12-31
+
+- Saved recipe search keeps focus and the caret in place as results update.
+- Saved coffee tiles share the same height across rows, including in selection mode.
+
 ## 2.2.1 - 2026-12-31
 
 - Guided Brew Mode now puts the current step, water amounts, and timer together, with recipe setup available on demand. Each supported brewing method has its own icon and label. Brief transitions respect reduced-motion settings.
