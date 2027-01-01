@@ -45,7 +45,6 @@ export default async function RecipesPage({ searchParams }: RecipesPageProps) {
 
   return (
     <RecipesClient
-      key={`${section}:${archived ? 'archived' : 'active'}:${method}:${q}:${result.page}`}
       initialRecipes={result.recipes}
       initialPage={page}
       initialMethod={method}

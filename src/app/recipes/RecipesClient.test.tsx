@@ -131,6 +131,70 @@ describe('RecipesClient bulk selection mode', () => {
     root = createRoot(container)
   })
 
+  it('keeps the search draft and focus across debounced result updates', async () => {
+    vi.useFakeTimers()
+    const kenya = sampleRecipe('kenya', 'Kenya AA')
+    const renderResults = async (initialQuery: string, initialRecipes: RecipeListItem[]) => {
+      await act(async () => {
+        root.render(
+          <RecipesClient
+            initialRecipes={initialRecipes}
+            initialPage={1}
+            initialMethod=""
+            initialQuery={initialQuery}
+            initialArchived={false}
+            initialSection="my"
+            initialTotalPages={1}
+          />,
+        )
+      })
+    }
+
+    await renderResults('', [kenya])
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]')!
+    const edit = async (value: string, caret = value.length) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+        input.setSelectionRange(caret, caret)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    const debounce = () => act(async () => { await vi.advanceTimersByTimeAsync(400) })
+
+    try {
+      input.focus()
+      await edit('Ken')
+      expect(routerReplaceMock).not.toHaveBeenCalled()
+      await debounce()
+      expectRouterReplacePathAndParams(routerReplaceMock, '/recipes', { q: 'Ken' })
+
+      await edit('Ken ya', 4)
+      await renderResults('Ken', [kenya])
+      expect(document.activeElement).toBe(input)
+      expect(input.value).toBe('Ken ya')
+      expect(input.selectionStart).toBe(4)
+
+      await debounce()
+      expectRouterReplacePathAndParams(routerReplaceMock, '/recipes', { q: 'Ken ya' })
+      await renderResults('Ken ya', [])
+      expect(container.textContent).toContain('No recipes found.')
+      expect(document.activeElement).toBe(input)
+
+      await edit('')
+      await debounce()
+      expectRouterReplacePathAndParams(routerReplaceMock, '/recipes', {})
+      const selectButton = findButtonByPrefix(container, 'Select')!
+      selectButton.focus()
+      await renderResults('', [kenya])
+      expect(document.activeElement).toBe(selectButton)
+      expect(input.value).toBe('')
+      expect(container.textContent).toContain('Kenya AA')
+    } finally {
+      await act(async () => root.unmount())
+      vi.useRealTimers()
+    }
+  })
+
   it('supports select mode, select all/clear, and shows pagination controls', async () => {
     await act(async () => {
       root.render(
