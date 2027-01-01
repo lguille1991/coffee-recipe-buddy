@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import { useWakeLockTimer } from './useWakeLockTimer'
+
+it('catches up after a delayed callback and on resume, then resets and starts fresh', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const release = vi.fn().mockResolvedValue(undefined)
+  const request = vi.fn().mockResolvedValue({
+    released: false, release, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  })
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+  const root = createRoot(document.createElement('div'))
+  let timer!: ReturnType<typeof useWakeLockTimer>
+  function Probe() {
+    timer = useWakeLockTimer('0:20', ['0:00', '0:10', '0:20'])
+    return null
+  }
+
+  try {
+    act(() => root.render(<Probe />))
+    await act(async () => timer.startTimer())
+    expect(timer.activeStepIndex).toBe(0)
+    expect(request).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(Date.now() + 10_500)
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(timer.elapsedSeconds).toBe(11)
+    expect(timer.activeStepIndex).toBe(1)
+    expect(timer.getStepProgress(1)).toBeCloseTo(0.1)
+
+    visibility.mockReturnValue('hidden')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(release).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(Date.now() + 10_000)
+    visibility.mockReturnValue('visible')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(timer.elapsedSeconds).toBe(21)
+    expect(timer.activeStepIndex).toBe(2)
+    expect(timer.timerOverrun).toBe(true)
+    expect(request).toHaveBeenCalledTimes(2)
+
+    await act(async () => timer.stopTimer())
+    expect(timer.elapsedSeconds).toBe(0)
+    expect(timer.activeStepIndex).toBe(-1)
+    expect(release).toHaveBeenCalledTimes(2)
+    await act(async () => timer.startTimer())
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(timer.elapsedSeconds).toBe(1)
+    act(() => timer.resetTimer())
+    expect(timer.timerRunning).toBe(false)
+    expect(timer.elapsedSeconds).toBe(0)
+  } finally {
+    act(() => root.unmount())
+    Reflect.deleteProperty(navigator, 'wakeLock')
+    visibility.mockRestore()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})

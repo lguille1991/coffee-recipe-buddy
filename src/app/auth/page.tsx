@@ -1,31 +1,33 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { recipeSessionStorage } from '@/lib/recipe-session-storage'
+import { getAuthContinuation, getAuthContinuationParams } from '@/lib/auth-continuation'
+
+const oauthFailed = 'Google sign-in could not be completed. Try Google again or sign in with your email and password.'
+const oauthCancelled = 'Google sign-in was canceled. Try Google again or sign in with your email and password.'
 
 function AuthForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const returnTo = searchParams.get('returnTo') ?? '/'
-  const pendingRecipe = searchParams.get('pendingRecipe') // 'true' when save was triggered as guest
+  const { returnTo, pendingRecipe } = getAuthContinuation(searchParams)
+  const oauthStatus = searchParams.get('error')
+  const oauthError = oauthStatus === 'oauth_cancelled' ? oauthCancelled
+    : oauthStatus === 'oauth_failed' ? oauthFailed : null
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState(oauthError)
   const [message, setMessage] = useState<string | null>(null)
+  const saveInFlight = useRef<Promise<string> | null>(null)
 
   const supabase = createClient()
 
-  async function savePendingRecipeIfNeeded() {
-    if (pendingRecipe !== 'true') return null
-
-    const payload = recipeSessionStorage.getPendingSaveRecipe()
-    if (!payload) return null
-
+  async function savePendingRecipe(payload: NonNullable<ReturnType<typeof recipeSessionStorage.getPendingSaveRecipe>>) {
     const res = await fetch('/api/recipes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -42,7 +44,21 @@ function AuthForm() {
     return saved.id as string
   }
 
+  async function savePendingRecipeIfNeeded() {
+    if (!pendingRecipe) return null
+    if (saveInFlight.current) return saveInFlight.current
+
+    const payload = recipeSessionStorage.getPendingSaveRecipe()
+    if (!payload) return null
+
+    saveInFlight.current = savePendingRecipe(payload).finally(() => {
+      saveInFlight.current = null
+    })
+    return saveInFlight.current
+  }
+
   useEffect(() => {
+    if (oauthError) return
     let active = true
 
     supabase.auth.getUser().then(async ({ data }) => {
@@ -101,15 +117,19 @@ function AuthForm() {
   async function handleGoogleOAuth() {
     setLoading(true)
     setError(null)
-    const callbackUrl = `${window.location.origin}/auth/callback?returnTo=${encodeURIComponent(returnTo)}&pendingRecipe=${pendingRecipe ?? ''}`
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: callbackUrl },
-    })
-    if (error) {
-      setError(error.message)
-      setLoading(false)
+    const continuation = getAuthContinuationParams(returnTo, pendingRecipe)
+    const callbackUrl = `${window.location.origin}/auth/callback?${continuation}`
+    try {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: callbackUrl },
+      })
+      if (!error && data.url) return
+    } catch {
+      // Network errors use the same recovery choices as a failed OAuth response.
     }
+    setError(oauthFailed)
+    setLoading(false)
   }
 
   return (
@@ -132,17 +152,18 @@ function AuthForm() {
       )}
 
       {error && (
-        <div className="ui-alert-danger text-sm mb-4">
+        <div role="alert" className="ui-alert-danger text-sm mb-4">
           {error}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>
-          <label className="ui-overline block mb-1.5">
+          <label htmlFor="account-email" className="ui-overline block mb-1.5">
             Email
           </label>
           <input
+            id="account-email"
             type="email"
             value={email}
             onChange={e => setEmail(e.target.value)}
@@ -155,10 +176,11 @@ function AuthForm() {
         </div>
 
         <div>
-          <label className="ui-overline block mb-1.5">
+          <label htmlFor="account-password" className="ui-overline block mb-1.5">
             Password
           </label>
           <input
+            id="account-password"
             type="password"
             value={password}
             onChange={e => setPassword(e.target.value)}
