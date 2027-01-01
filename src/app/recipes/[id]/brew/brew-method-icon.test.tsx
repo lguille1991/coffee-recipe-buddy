@@ -9,9 +9,10 @@ function renderMethod(method: string) {
     <GuidedBrewStep
       activeStepIndex={0}
       elapsedSeconds={0}
+      onNextStep={() => {}}
       onToggleTimer={() => {}}
       recipe={{ ...BASE_RECIPE, method }}
-      targetReached={false}
+      overageSeconds={0}
       timerRunning={false}
     />,
   )

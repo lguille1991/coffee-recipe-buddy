@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useNavGuard } from '@/components/NavGuardContext'
@@ -13,6 +13,7 @@ import { useWakeLockTimer } from '@/app/recipe/_hooks/useWakeLockTimer'
 import { useProfile } from '@/hooks/useProfile'
 import type { RecipeWithAdjustment } from '@/types/recipe'
 import GuidedBrewStep from './GuidedBrewStep'
+import BrewFeedbackDrawer from './BrewFeedbackDrawer'
 import styles from './BrewMode.module.css'
 import { shouldGuardBrewExit } from './brew-session'
 
@@ -28,6 +29,8 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
   const { setGuard } = useNavGuard()
   const [pendingNavHref, setPendingNavHref] = useState<string | null>(null)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const [showFeedback, setShowFeedback] = useState(false)
+  const [manualStepIndex, setManualStepIndex] = useState(-1)
   const backButtonRef = useRef<HTMLButtonElement>(null)
   const exitTriggerRef = useRef<HTMLElement | null>(null)
   const exitDialogRef = useRef<HTMLDialogElement>(null)
@@ -43,6 +46,7 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
     startTimer,
     stopTimer,
     timerRunning,
+    timerOverrun,
     totalTimeSeconds,
   } = useWakeLockTimer(
     brewRecipe.parameters.total_time,
@@ -124,9 +128,12 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
     pendingHistoryDeltaRef.current = null
   }
 
-  function handleTimerToggle() {
+  function handleTimerToggle(event: MouseEvent<HTMLButtonElement>) {
+    setManualStepIndex(-1)
     if (timerRunning) {
+      event.currentTarget.focus()
       stopTimer()
+      setShowFeedback(true)
       return
     }
 
@@ -150,6 +157,7 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
     setGuard(null)
     setShowExitConfirm(false)
     resetTimer()
+    setManualStepIndex(-1)
 
     if (pendingNavHref) {
       const href = pendingNavHref
@@ -190,13 +198,23 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
       </header>
 
       <GuidedBrewStep
-        activeStepIndex={activeStepIndex}
+        activeStepIndex={Math.max(activeStepIndex, manualStepIndex)}
         elapsedSeconds={elapsedSeconds}
+        onNextStep={() => setManualStepIndex(current => Math.max(0, current, activeStepIndex) + 1)}
         onToggleTimer={handleTimerToggle}
         recipe={brewRecipe}
-        targetReached={totalTimeSeconds > 0 && elapsedSeconds >= totalTimeSeconds}
+        overageSeconds={timerOverrun ? elapsedSeconds - totalTimeSeconds : 0}
         timerRunning={timerRunning}
       />
+
+      {showFeedback && (
+        <BrewFeedbackDrawer
+          beanLabel={beanLabel}
+          grinder={preferredGrinder}
+          onDismiss={() => setShowFeedback(false)}
+          recipe={brewRecipe}
+        />
+      )}
 
       <details className="group mt-3 rounded-2xl border border-[var(--border)] sm:mt-5">
         <summary className="ui-focus-ring flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 font-medium [&::-webkit-details-marker]:hidden">

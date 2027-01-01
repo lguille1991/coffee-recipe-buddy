@@ -18,6 +18,25 @@
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 0.75rem;
   align-items: center;
+  border-radius: 1.125rem;
+  background: var(--background);
+  padding: clamp(0.75rem, 4vw, 1.5rem);
+}
+
+.waterTarget {
+  font-size: clamp(2.75rem, 13vw, 5.5rem);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  margin-block: 0.25rem;
+}
+
+.waterTarget span {
+  display: inline-block;
+  font-size: clamp(1rem, 4vw, 1.375rem);
+  letter-spacing: normal;
 }
 
 .brewer {
@@ -45,6 +64,87 @@
   font-size: clamp(1rem, 3.5vw, 1.25rem);
   line-height: 1.45;
   overflow-wrap: anywhere;
+  margin-top: 0.625rem;
+}
+
+.clock {
+  margin-top: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 1.125rem;
+  padding: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.clock [role='timer'] {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: clamp(2.125rem, 10vw, 3.375rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.overdue,
+.overageLabel {
+  color: var(--danger-fg);
+}
+
+.overageLabel {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.feedbackDrawer {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 34rem;
+  max-height: 90dvh;
+  margin: 0 auto;
+  padding: 1rem max(1rem, env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 1.5rem 1.5rem 0 0;
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.feedbackDrawer::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.rating {
+  display: grid;
+  min-height: 2.75rem;
+  place-items: center;
+  border: 1px solid var(--muted);
+  border-radius: 0.625rem;
+  cursor: pointer;
+}
+
+.rating:hover {
+  background: var(--background);
+}
+
+input:checked + .rating {
+  background: var(--foreground);
+  color: var(--card);
+  font-weight: 700;
+}
+
+input:focus-visible + .rating {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  input:checked + .rating {
+    border: 3px solid Highlight;
+  }
 }
 
 @media (min-width: 640px) {
@@ -68,6 +168,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .feedbackDrawer[open] {
+    animation: ui-enter-rise var(--motion-base) var(--ease-standard);
+  }
+
   .stepChange {
     animation: step-in 220ms ease-out;
   }

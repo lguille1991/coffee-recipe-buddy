@@ -1,3 +1,8 @@
+## 2.3.0 - 2027-01-01
+
+- Brew Mode emphasizes total water for the current step, supports manual advance, and flags elapsed time only after the target is exceeded.
+- Stop a guided brew to open optional taste ratings and get a next-brew suggestion for the same beans.
+
 ## 2.2.3 - 2027-01-01
 
 - Guided Brew Mode catches up after browser delays so the timer, brew steps, and target stay in sync.
