@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BASE_RECIPE } from '@/lib/__tests__/fixtures'
-import { METHOD_DISPLAY_NAMES, MethodIdSchema } from '@/types/recipe'
+import { METHOD_DISPLAY_NAMES, MethodIdSchema, type MethodId } from '@/types/recipe'
 import GuidedBrewStep from './GuidedBrewStep'
 
 function renderMethod(method: string) {
@@ -18,18 +20,27 @@ function renderMethod(method: string) {
   )
 }
 
+const expectedArtwork: Record<MethodId, string> = {
+  v60: 'hario-v60',
+  origami: 'origami-air-m',
+  orea_v4: 'orea-v4',
+  hario_switch: 'hario-switch',
+  kalita_wave: 'kalita-wave',
+  chemex: 'chemex',
+  ceado_hoop: 'ceado-hoop',
+  pulsar: 'nextlevel-pulsar',
+  aeropress: 'aeropress',
+}
+
 describe('Brew Mode method icons', () => {
-  it('renders a unique, decorative brewer icon and visible label for every canonical method', () => {
-    const shapes = MethodIdSchema.options.map((method) => {
-      const html = renderMethod(method)
+  it.each(MethodIdSchema.options)('renders %s artwork and its visible label', (method) => {
+    const html = renderMethod(method)
+    const src = `/brewers/${expectedArtwork[method]}.webp`
 
-      expect(html).toContain('>' + METHOD_DISPLAY_NAMES[method] + '</p>')
-      const icon = html.match(/<svg aria-hidden="true" focusable="false"[^>]*viewBox="0 0 32 32"[^>]*><path d="([^"]+)"/)
-      expect(icon).not.toBeNull()
-      return icon?.[1]
-    })
-
-    expect(new Set(shapes).size).toBe(MethodIdSchema.options.length)
+    expect(html).toContain('>' + METHOD_DISPLAY_NAMES[method] + '</p>')
+    expect(html).toContain(`<img alt=""`)
+    expect(html).toContain(`src="${src}"`)
+    expect(existsSync(join(process.cwd(), 'public', src))).toBe(true)
   })
 
   it('retains an unknown legacy method label and uses a generic coffee icon', () => {
@@ -37,6 +48,6 @@ describe('Brew Mode method icons', () => {
 
     expect(html).toContain('>legacy_dripper</p>')
     expect(html).toContain('lucide-coffee')
-    expect(html).not.toContain('viewBox="0 0 32 32"')
+    expect(html).not.toContain('/brewers/')
   })
 })
