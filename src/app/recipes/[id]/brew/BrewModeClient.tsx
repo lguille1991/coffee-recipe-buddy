@@ -11,6 +11,7 @@ import {
 } from '@/app/recipe/_components/RecipeSessionSections'
 import { useWakeLockTimer } from '@/app/recipe/_hooks/useWakeLockTimer'
 import { useProfile } from '@/hooks/useProfile'
+import { clearBrewRecovery, getBrewElapsedMs, readBrewRecovery, saveBrewRecovery, type BrewRecovery, type ManualBrewStep } from '@/lib/brew-recovery'
 import type { RecipeWithAdjustment } from '@/types/recipe'
 import GuidedBrewStep from './GuidedBrewStep'
 import BrewFeedbackDrawer from './BrewFeedbackDrawer'
@@ -29,7 +30,8 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
   const [pendingNavHref, setPendingNavHref] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<'leave' | 'discard' | null>(null)
   const [showFeedback, setShowFeedback] = useState(false)
-  const [manualStepIndex, setManualStepIndex] = useState(-1)
+  const [manualStep, setManualStep] = useState<ManualBrewStep | null>(null)
+  const [recovery, setRecovery] = useState<BrewRecovery | null | undefined>(undefined)
   const backButtonRef = useRef<HTMLButtonElement>(null)
   const exitTriggerRef = useRef<HTMLElement | null>(null)
   const exitDialogRef = useRef<HTMLDialogElement>(null)
@@ -42,18 +44,33 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
     activeStepIndex,
     elapsedSeconds,
     finishTimer,
+    getTiming,
     pauseTimer,
     resetTimer,
     startTimer,
+    restoreTimer,
     status,
     timerOverrun,
     totalTimeSeconds,
+    wakeLockIssue,
   } = useWakeLockTimer(
     brewRecipe.parameters.total_time,
     brewRecipe.steps.map(step => step.time),
   )
 
   const exitGuardActive = shouldGuardBrewExit(status)
+  const stepCount = brewRecipe.steps.length
+  const displayedStepIndex = Math.max(activeStepIndex, manualStep?.index ?? -1)
+  const signature = JSON.stringify([
+    beanLabel, brewRecipe.method, brewRecipe.display_name, brewRecipe.parameters, brewRecipe.steps,
+  ])
+
+  useEffect(() => {
+    historyTrapEnabledRef.current = window.history.state?.brewGuard === true
+    // The checkpoint belongs to this browser tab, so read it after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRecovery(readBrewRecovery(recipeHref, signature, stepCount))
+  }, [recipeHref, signature, stepCount])
 
   useEffect(() => {
     if (!exitGuardActive || exitBypassRef.current) {
@@ -139,6 +156,30 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
   function handleTimerToggle() {
     if (status === 'running') pauseTimer()
     else startTimer()
+    saveBrewRecovery(recipeHref, signature, { timing: getTiming(), manual: manualStep })
+  }
+
+  function handleNextStep() {
+    const index = displayedStepIndex + 1
+    if (status !== 'running' || index >= stepCount) return
+    const timing = getTiming()
+    const manual = { index, at: Math.floor(getBrewElapsedMs(timing) / 1000) }
+    setManualStep(manual)
+    saveBrewRecovery(recipeHref, signature, { timing, manual })
+  }
+
+  function handleFinish() {
+    finishTimer()
+    clearBrewRecovery(recipeHref)
+  }
+
+  function handleRecover() {
+    const run = readBrewRecovery(recipeHref, signature, stepCount)
+    setRecovery(null)
+    if (!run) return
+    setManualStep(run.manual)
+    restoreTimer(run.timing)
+    saveBrewRecovery(recipeHref, signature, { timing: getTiming(), manual: run.manual })
   }
 
   function handleDiscard(event: MouseEvent<HTMLButtonElement>) {
@@ -163,7 +204,8 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
     setConfirmation(null)
     exitTriggerRef.current = null
     resetTimer()
-    setManualStepIndex(-1)
+    setManualStep(null)
+    clearBrewRecovery(recipeHref)
     if (confirmation === 'discard') return
 
     exitBypassRef.current = true
@@ -192,20 +234,35 @@ export default function BrewModeClient({ recipeHref, beanLabel, recipe: brewReci
   return (
     <>
       <GuidedBrewStep
-        activeStepIndex={Math.max(activeStepIndex, manualStepIndex)}
+        activeStepIndex={displayedStepIndex}
         elapsedSeconds={elapsedSeconds}
+        manualStep={manualStep}
         onDiscard={handleDiscard}
         onFeedback={() => setShowFeedback(true)}
-        onFinish={finishTimer}
-        onNextStep={() => setManualStepIndex(current => Math.min(
-          brewRecipe.steps.length - 1,
-          Math.max(0, current, activeStepIndex) + 1,
-        ))}
+        onFinish={handleFinish}
+        onNextStep={handleNextStep}
         onOpenRecipe={handleBack}
         onToggleTimer={handleTimerToggle}
         recipe={brewRecipe}
         overageSeconds={timerOverrun ? elapsedSeconds - totalTimeSeconds : 0}
         status={status}
+        wakeLockIssue={wakeLockIssue}
+        checkingRecovery={recovery === undefined}
+        recoveryPanel={recovery && (
+          <div className="space-y-2">
+            <h2 className="font-semibold">Unfinished brew</h2>
+            <p className="ui-body-muted">
+              {recovery.timing.status === 'paused'
+                ? 'Recover your paused timer and step.'
+                : 'Recover using the time since the timer started, including time away.'}
+            </p>
+            <button type="button" className="ui-button-primary w-full" onClick={handleRecover}>Recover brew</button>
+            <button type="button" className="ui-button-secondary w-full" onClick={() => {
+              clearBrewRecovery(recipeHref)
+              setRecovery(null)
+            }}>Discard unfinished brew</button>
+          </div>
+        )}
         header={(
           <header className="mb-3 flex items-center gap-3 sm:mb-5">
             <button

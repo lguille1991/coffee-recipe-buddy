@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getBrewElapsedMs, type BrewTiming } from '@/lib/brew-recovery'
 
 type WakeLockSentinelLike = {
   released: boolean
@@ -28,15 +29,18 @@ export function formatElapsed(seconds: number): string {
 }
 
 export type BrewTimerStatus = 'idle' | 'running' | 'paused' | 'finished'
+export type WakeLockIssue = 'unavailable' | 'denied' | 'released'
 
 export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
   const [status, setStatus] = useState<BrewTimerStatus>('idle')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [wakeLockIssue, setWakeLockIssue] = useState<WakeLockIssue | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const startedAtRef = useRef<number | null>(null)
   const accumulatedMsRef = useRef(0)
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null)
   const wakeLockReleaseHandlerRef = useRef<(() => void) | null>(null)
+  const wakeLockRequestRef = useRef<symbol | null>(null)
 
   const releaseWakeLock = useCallback(async () => {
     const wakeLock = wakeLockRef.current
@@ -44,6 +48,7 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
 
     wakeLockRef.current = null
     wakeLockReleaseHandlerRef.current = null
+    wakeLockRequestRef.current = null
 
     if (!wakeLock) return
 
@@ -65,29 +70,43 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
 
     const wakeLockApi = (navigator as NavigatorWithWakeLock).wakeLock
     const interval = intervalRef.current
-    if (!wakeLockApi || wakeLockRef.current || interval === null) return
+    if (interval === null || wakeLockRef.current || wakeLockRequestRef.current) return
+    if (!wakeLockApi) {
+      setWakeLockIssue('unavailable')
+      return
+    }
 
+    const request = Symbol()
+    wakeLockRequestRef.current = request
     try {
       const wakeLock = await wakeLockApi.request('screen')
-      if (intervalRef.current !== interval || document.visibilityState !== 'visible' || wakeLockRef.current) {
+      if (wakeLockRequestRef.current !== request || document.visibilityState !== 'visible') {
         if (!wakeLock.released) await wakeLock.release()
         return
       }
-      if (wakeLock.released) return
+      if (wakeLock.released) {
+        setWakeLockIssue('released')
+        return
+      }
       const handleRelease = () => {
         wakeLockRef.current = null
         wakeLockReleaseHandlerRef.current = null
+        if (document.visibilityState === 'visible') setWakeLockIssue('released')
       }
 
       wakeLock.addEventListener('release', handleRelease)
       wakeLockRef.current = wakeLock
       wakeLockReleaseHandlerRef.current = handleRelease
+      setWakeLockIssue(null)
     } catch {
-      // Some mobile browsers may reject the request based on battery, policy, or support.
+      if (wakeLockRequestRef.current === request) setWakeLockIssue('denied')
+    } finally {
+      if (wakeLockRequestRef.current === request) wakeLockRequestRef.current = null
     }
   }, [])
 
   const updateElapsed = useCallback(() => {
+    if (document.visibilityState !== 'visible') return
     const startedAt = startedAtRef.current
     if (startedAt !== null) {
       const elapsedMs = accumulatedMsRef.current + Math.max(0, Date.now() - startedAt)
@@ -105,7 +124,7 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
   }, [releaseWakeLock])
 
   useEffect(() => {
-    async function handleVisibilityChange() {
+    async function synchronizeVisibility() {
       if (document.visibilityState === 'visible') {
         updateElapsed()
         await requestWakeLock()
@@ -115,11 +134,11 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
       await releaseWakeLock()
     }
 
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-    window.addEventListener('pageshow', updateElapsed)
+    document.addEventListener('visibilitychange', synchronizeVisibility)
+    window.addEventListener('pageshow', synchronizeVisibility)
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      window.removeEventListener('pageshow', updateElapsed)
+      document.removeEventListener('visibilitychange', synchronizeVisibility)
+      window.removeEventListener('pageshow', synchronizeVisibility)
     }
   }, [releaseWakeLock, requestWakeLock, updateElapsed])
 
@@ -128,9 +147,25 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
     if (intervalRef.current !== null) return
     startedAtRef.current = Date.now()
     setStatus('running')
+    setWakeLockIssue(null)
     intervalRef.current = setInterval(updateElapsed, 1000)
     void requestWakeLock()
   }, [requestWakeLock, status, updateElapsed])
+
+  function getTiming(): BrewTiming {
+    const startedAt = startedAtRef.current
+    return startedAt === null
+      ? { status: 'paused', elapsedMs: accumulatedMsRef.current }
+      : { status: 'running', elapsedMs: accumulatedMsRef.current, startedAt }
+  }
+
+  function restoreTimer(timing: BrewTiming) {
+    if (status !== 'idle') return
+    accumulatedMsRef.current = getBrewElapsedMs(timing)
+    setElapsedSeconds(Math.floor(accumulatedMsRef.current / 1000))
+    if (timing.status === 'paused') setStatus('paused')
+    else startTimer()
+  }
 
   const freezeTimer = useCallback(() => {
     if (intervalRef.current !== null) clearInterval(intervalRef.current)
@@ -186,6 +221,8 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
     activeStepIndex,
     elapsedSeconds,
     getStepProgress,
+    getTiming,
+    restoreTimer,
     finishTimer,
     pauseTimer,
     resetTimer,
@@ -193,5 +230,6 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
     timerOverrun,
     status,
     totalTimeSeconds,
+    wakeLockIssue,
   }
 }

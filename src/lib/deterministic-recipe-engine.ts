@@ -1,8 +1,8 @@
 import { applySkillGrindSettings } from '@/lib/skill-grind-engine'
 import type { BeanProfile, BrewGoal, MethodId, Recipe } from '@/types/recipe'
 
-export const DETERMINISTIC_ENGINE_VERSION = 'v2.0.0'
-export const SUPPORTED_ENGINE_VERSIONS = [DETERMINISTIC_ENGINE_VERSION] as const
+export const DETERMINISTIC_ENGINE_VERSION = 'v2.1.0'
+export const SUPPORTED_ENGINE_VERSIONS = ['v2.0.0', DETERMINISTIC_ENGINE_VERSION] as const
 
 type RecipeMode = 'standard' | 'four_six'
 
@@ -107,6 +107,16 @@ function beanTemperatureOffset(bean: BeanProfile): number {
   if (bean.roast_level === 'light') return 2
   if (bean.roast_level === 'medium-light') return 1
   return 0
+}
+
+function buildAeroPressSteps(waterG: number): Recipe['steps'] {
+  const pourSeconds = Math.round(waterG / 6)
+  return [
+    { step: 1, time: '0:00', action: `Pour ${waterG}g over ${pourSeconds}s and wet all the grounds.`, water_poured_g: waterG, water_accumulated_g: waterG },
+    { step: 2, time: formatTime(pourSeconds), action: 'Insert the plunger slightly to seal. Let the coffee steep.', water_poured_g: 0, water_accumulated_g: waterG },
+    { step: 3, time: '1:30', action: 'Press gently for about 30 seconds. Stop at the hiss.', water_poured_g: 0, water_accumulated_g: waterG },
+    { step: 4, time: '2:00', action: 'Finish the brew once you are done pressing.', water_poured_g: 0, water_accumulated_g: waterG },
+  ]
 }
 
 function buildBaseRecipe(method: MethodId, rule: MethodRule, waterG: number, coffeeG: number, goal: BrewGoal): Recipe {
@@ -253,8 +263,11 @@ export function generateDeterministicRecipe({
     ? buildFourSixRecipe(bean, targetWaterG, coffeeG, goal)
     : buildBaseRecipe(method, rule, targetWaterG, coffeeG, goal)
   const temperatureC = Math.max(60, Math.min(100, base.parameters.temperature_c + beanTemperatureOffset(bean)))
+  const steps = method === 'aeropress' && engineVersion !== 'v2.0.0'
+    ? buildAeroPressSteps(targetWaterG)
+    : base.steps
   const recipe = applySkillGrindSettings(
-    { ...base, parameters: { ...base.parameters, temperature_c: temperatureC } },
+    { ...base, steps, parameters: { ...base.parameters, temperature_c: temperatureC } },
     bean,
     { now: evaluation, parityMode: 'skill_v2' },
   )

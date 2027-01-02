@@ -1,3 +1,9 @@
+## 2.4.0 - 2027-01-02
+
+- Guided brewing shows when to stop pouring and when the next action starts, with optional sound and vibration cues.
+- Brew Mode warns when the browser cannot keep the screen awake and offers to recover or discard an unfinished brew after a reload.
+- New AeroPress recipes include a timed steep and press.
+
 ## 2.3.2 - 2027-01-01
 
 - Brew Mode keeps the timer, water targets, and controls in reach while recipe setup scrolls. Pause and resume keep your place, and finishing keeps your final time on screen with optional feedback and recipe saving.

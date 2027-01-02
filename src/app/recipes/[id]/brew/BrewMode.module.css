@@ -59,10 +59,20 @@
 }
 
 .instruction {
-  margin-top: 0.5rem;
-  font-size: clamp(1rem, 3.5vw, 1.25rem);
-  line-height: 1.45;
+  font-size: clamp(0.875rem, 3.5vw, 1.125rem);
+  font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.guidance {
+  margin-bottom: 0.5rem;
+}
+
+.wakeLockStatus:not(:empty) {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  margin-bottom: 0.5rem;
 }
 
 .dock {
