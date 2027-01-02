@@ -7,6 +7,7 @@ import type {
 } from '@/types/recipe'
 import type { ManualRecipeDraft } from '@/lib/manual-recipe'
 import { CURRENT_SCHEMA_VERSION, migrateRecipe } from '@/lib/recipe-migrations'
+import { clearBrewRecovery } from '@/lib/brew-recovery'
 
 const STORAGE_KEYS = {
   adjustmentHistory: 'adjustment_history',
@@ -199,6 +200,7 @@ export const recipeSessionStorage = {
     remove(STORAGE_KEYS.pendingSaveRecipe)
   },
   clearRecipe() {
+    clearBrewRecovery('/recipe')
     remove(STORAGE_KEYS.recipe)
   },
   clearRecipeFlowSource() {
@@ -310,6 +312,7 @@ export const recipeSessionStorage = {
     writeJson(STORAGE_KEYS.pendingSaveRecipe, value)
   },
   setRecipe(value: RecipeWithAdjustment) {
+    clearBrewRecovery('/recipe')
     writeJson(STORAGE_KEYS.recipe, value)
   },
   setRecipeFlowSource(value: 'manual' | 'generated') {

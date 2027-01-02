@@ -11,7 +11,7 @@ describe('POST /api/generate-recipe', () => {
     const body = await response.json()
     expect(response.status).toBe(200)
     expect(body.parameters.water_g).toBe(250)
-    expect(body.generation_metadata.engine_version).toBe('v2.0.0')
+    expect(body.generation_metadata.engine_version).toBe('v2.1.0')
   })
 
   it('defaults legacy callers to a balanced goal and accepts targetVolumeMl', async () => {

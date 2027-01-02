@@ -96,3 +96,49 @@ it('freezes elapsed time and the active step on pause and finish', () => {
     vi.useRealTimers()
   }
 })
+
+it('reports unavailable and denied wake locks, retries on return, and reports release', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const sentinel = Object.assign(new EventTarget(), { released: false, release: vi.fn().mockResolvedValue(undefined) })
+  const request = vi.fn().mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError')).mockResolvedValue(sentinel)
+  const root = createRoot(document.createElement('div'))
+  let timer!: ReturnType<typeof useWakeLockTimer>
+
+  function Probe() {
+    timer = useWakeLockTimer('0:20', ['0:00', '0:10', '0:20'])
+    return null
+  }
+
+  try {
+    act(() => root.render(<Probe />))
+    await act(async () => timer.restoreTimer({ status: 'running', elapsedMs: 0, startedAt: Date.now() - 25_000 }))
+    expect(timer.wakeLockIssue).toBe('unavailable')
+    expect(timer.status).toBe('running')
+    expect(timer.activeStepIndex).toBe(2)
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+    await act(async () => window.dispatchEvent(new Event('pageshow')))
+    expect(timer.wakeLockIssue).toBe('denied')
+
+    visible.mockReturnValue('hidden')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    act(() => vi.advanceTimersByTime(30_000))
+    expect(timer.elapsedSeconds).toBe(25)
+    visible.mockReturnValue('visible')
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expect(timer.elapsedSeconds).toBe(55)
+    expect(timer.wakeLockIssue).toBeNull()
+    expect(timer.status).toBe('running')
+
+    sentinel.released = true
+    act(() => sentinel.dispatchEvent(new Event('release')))
+    expect(timer.wakeLockIssue).toBe('released')
+  } finally {
+    act(() => root.unmount())
+    Reflect.deleteProperty(navigator, 'wakeLock')
+    visible.mockRestore()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})

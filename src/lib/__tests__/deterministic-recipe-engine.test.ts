@@ -21,6 +21,19 @@ describe('generateDeterministicRecipe', () => {
     expect(recipe.steps.at(-1)).toMatchObject({ water_poured_g: 0, water_accumulated_g: 251 })
   })
 
+  it.each([120, 250])('adds timed steeping and pressing for a %ig AeroPress recipe', water => {
+    const input = { method: 'aeropress' as const, bean, goal: 'balanced' as const, targetWaterG: water, evaluationDate: '2026-07-22' }
+    const recipe = generateDeterministicRecipe(input)
+    expect(recipe.steps.map(step => step.time)).toEqual(['0:00', water === 120 ? '0:20' : '0:42', '1:30', '2:00'])
+    expect(recipe.steps.map(step => step.water_poured_g)).toEqual([water, 0, 0, 0])
+    expect(recipe.steps.every(step => step.water_accumulated_g === water)).toBe(true)
+    expect(recipe.steps[1].action).toContain('steep')
+    expect(recipe.steps[2].action).toContain('Press gently')
+    const legacy = generateDeterministicRecipe({ ...input, engineVersion: 'v2.0.0' })
+    expect(legacy.steps).toHaveLength(3)
+    expect(legacy.steps[2].action).toContain('drawing down')
+  })
+
   it('rejects non-V60 4:6 and out-of-capacity water with stable codes', () => {
     expect(() => generateDeterministicRecipe({ method: 'origami', bean, goal: 'balanced', targetWaterG: 250, recipeMode: 'four_six', evaluationDate: '2026-07-22' })).toThrow('available only for V60')
     expect(() => generateDeterministicRecipe({ method: 'aeropress', bean, goal: 'balanced', targetWaterG: 300, evaluationDate: '2026-07-22' })).toThrow('supports 120–250g')
