@@ -1,3 +1,8 @@
+## 2.3.2 - 2027-01-01
+
+- Brew Mode keeps the timer, water targets, and controls in reach while recipe setup scrolls. Pause and resume keep your place, and finishing keeps your final time on screen with optional feedback and recipe saving.
+- The Next step target stays in place at the last step, and resetting a brew requires confirmation.
+
 ## 2.3.1 - 2027-01-01
 
 - All nine brewing methods have color illustrations in Brew Mode, Home, and Recipes.

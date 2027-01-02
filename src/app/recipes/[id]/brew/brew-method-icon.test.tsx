@@ -11,11 +11,15 @@ function renderMethod(method: string) {
     <GuidedBrewStep
       activeStepIndex={0}
       elapsedSeconds={0}
+      onDiscard={() => {}}
+      onFeedback={() => {}}
+      onFinish={() => {}}
       onNextStep={() => {}}
+      onOpenRecipe={() => {}}
       onToggleTimer={() => {}}
       recipe={{ ...BASE_RECIPE, method }}
       overageSeconds={0}
-      timerRunning={false}
+      status="idle"
     />,
   )
 }

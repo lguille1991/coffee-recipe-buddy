@@ -27,11 +27,14 @@ export function formatElapsed(seconds: number): string {
   return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`
 }
 
+export type BrewTimerStatus = 'idle' | 'running' | 'paused' | 'finished'
+
 export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
-  const [timerRunning, setTimerRunning] = useState(false)
+  const [status, setStatus] = useState<BrewTimerStatus>('idle')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const startedAtRef = useRef<number | null>(null)
+  const accumulatedMsRef = useRef(0)
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null)
   const wakeLockReleaseHandlerRef = useRef<(() => void) | null>(null)
 
@@ -87,7 +90,8 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
   const updateElapsed = useCallback(() => {
     const startedAt = startedAtRef.current
     if (startedAt !== null) {
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)))
+      const elapsedMs = accumulatedMsRef.current + Math.max(0, Date.now() - startedAt)
+      setElapsedSeconds(Math.floor(elapsedMs / 1000))
     }
   }, [])
 
@@ -120,25 +124,47 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
   }, [releaseWakeLock, requestWakeLock, updateElapsed])
 
   const startTimer = useCallback(() => {
+    if (status !== 'idle' && status !== 'paused') return
     if (intervalRef.current !== null) return
     startedAtRef.current = Date.now()
-    setTimerRunning(true)
+    setStatus('running')
     intervalRef.current = setInterval(updateElapsed, 1000)
     void requestWakeLock()
-  }, [requestWakeLock, updateElapsed])
+  }, [requestWakeLock, status, updateElapsed])
 
-  const stopTimer = useCallback(() => {
+  const freezeTimer = useCallback(() => {
     if (intervalRef.current !== null) clearInterval(intervalRef.current)
     intervalRef.current = null
+    const startedAt = startedAtRef.current
+    if (startedAt !== null) accumulatedMsRef.current += Math.max(0, Date.now() - startedAt)
     startedAtRef.current = null
-    setTimerRunning(false)
-    setElapsedSeconds(0)
     void releaseWakeLock()
   }, [releaseWakeLock])
 
+  const pauseTimer = useCallback(() => {
+    if (status !== 'running') return
+    freezeTimer()
+    setElapsedSeconds(Math.floor(accumulatedMsRef.current / 1000))
+    setStatus('paused')
+  }, [freezeTimer, status])
+
+  const finishTimer = useCallback(() => {
+    if (status !== 'running' && status !== 'paused') return
+    freezeTimer()
+    setElapsedSeconds(Math.floor(accumulatedMsRef.current / 1000))
+    setStatus('finished')
+  }, [freezeTimer, status])
+
+  const resetTimer = useCallback(() => {
+    freezeTimer()
+    accumulatedMsRef.current = 0
+    setElapsedSeconds(0)
+    setStatus('idle')
+  }, [freezeTimer])
+
   const totalTimeSeconds = parseTimeToSeconds(totalTime)
   const timerOverrun = elapsedSeconds > totalTimeSeconds && totalTimeSeconds > 0
-  const activeStepIndex = timerRunning
+  const activeStepIndex = status !== 'idle'
     ? stepTimes.reduce((active, time, index) => {
         return parseTimeToSeconds(time) <= elapsedSeconds ? index : active
       }, -1)
@@ -160,11 +186,12 @@ export function useWakeLockTimer(totalTime: string, stepTimes: string[]) {
     activeStepIndex,
     elapsedSeconds,
     getStepProgress,
-    resetTimer: stopTimer,
+    finishTimer,
+    pauseTimer,
+    resetTimer,
     startTimer,
-    stopTimer,
     timerOverrun,
-    timerRunning,
+    status,
     totalTimeSeconds,
   }
 }

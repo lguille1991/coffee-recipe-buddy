@@ -43,7 +43,7 @@ it('catches up after a delayed callback and on resume, then resets and starts fr
     expect(timer.timerOverrun).toBe(true)
     expect(request).toHaveBeenCalledTimes(2)
 
-    await act(async () => timer.stopTimer())
+    await act(async () => timer.resetTimer())
     expect(timer.elapsedSeconds).toBe(0)
     expect(timer.activeStepIndex).toBe(-1)
     expect(release).toHaveBeenCalledTimes(2)
@@ -51,12 +51,47 @@ it('catches up after a delayed callback and on resume, then resets and starts fr
     act(() => vi.advanceTimersByTime(1_000))
     expect(timer.elapsedSeconds).toBe(1)
     act(() => timer.resetTimer())
-    expect(timer.timerRunning).toBe(false)
+    expect(timer.status).toBe('idle')
     expect(timer.elapsedSeconds).toBe(0)
   } finally {
     act(() => root.unmount())
     Reflect.deleteProperty(navigator, 'wakeLock')
     visibility.mockRestore()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})
+
+it('freezes elapsed time and the active step on pause and finish', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(document.createElement('div'))
+  let timer!: ReturnType<typeof useWakeLockTimer>
+
+  function Probe() {
+    timer = useWakeLockTimer('0:20', ['0:00', '0:10', '0:20'])
+    return null
+  }
+
+  try {
+    act(() => root.render(<Probe />))
+    act(() => timer.startTimer())
+    act(() => vi.advanceTimersByTime(10_750))
+    act(() => timer.pauseTimer())
+    act(() => vi.advanceTimersByTime(30_000))
+    expect(timer.status).toBe('paused')
+    expect(timer.elapsedSeconds).toBe(10)
+    expect(timer.activeStepIndex).toBe(1)
+
+    act(() => timer.startTimer())
+    act(() => vi.advanceTimersByTime(250))
+    act(() => timer.finishTimer())
+    act(() => vi.advanceTimersByTime(30_000))
+    expect(timer.status).toBe('finished')
+    expect(timer.elapsedSeconds).toBe(11)
+    expect(timer.activeStepIndex).toBe(1)
+  } finally {
+    act(() => root.unmount())
     vi.unstubAllGlobals()
     vi.useRealTimers()
   }
