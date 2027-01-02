@@ -1,7 +1,7 @@
 import { useCallback, useRef, type MouseEventHandler } from 'react'
 import { ArrowRight, Play, Square } from 'lucide-react'
 import { formatElapsed } from '@/app/recipe/_hooks/useWakeLockTimer'
-import BrewMethodIcon from '@/components/BrewMethodIcon'
+import MethodIcon from '@/components/MethodIcon'
 import { METHOD_DISPLAY_NAMES, MethodIdSchema, type RecipeWithAdjustment } from '@/types/recipe'
 import styles from './BrewMode.module.css'
 
@@ -55,7 +55,7 @@ export default function GuidedBrewStep({
           )}
         </div>
         <div className={styles.brewer}>
-          <BrewMethodIcon method={recipe.method} className={styles.brewerIcon + (timerRunning ? ' ' + styles.artworkStart : '')} />
+          <MethodIcon method={recipe.method} size={72} className={styles.brewerIcon + (timerRunning ? ' ' + styles.artworkStart : '')} />
           <p className={styles.brewerLabel}>{methodLabel}</p>
         </div>
         {step && <p className={styles.instruction} aria-live="polite">{step.action}</p>}

@@ -36,6 +36,9 @@ export const RecipeCardContent = memo(function RecipeCardContent({ recipe }: { r
         {beanProcess && <p className="ui-meta mt-0.5 truncate capitalize" data-testid={`bean-process-${recipe.id}`}>{beanProcess}</p>}
         {roaster && <p className="ui-meta truncate" data-testid={`roaster-${recipe.id}`}>{roaster}</p>}
         <div className="flex items-center gap-1.5 mt-0.5">
+          {recipe.image_url && (
+            <MethodIcon method={recipe.method} size={16} className="shrink-0 text-[var(--muted-foreground)]" />
+          )}
           <p className="ui-meta" data-testid={`brew-method-${recipe.id}`}>{displayName}</p>
           {badges.map(badge => (
             <span

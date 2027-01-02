@@ -1,3 +1,7 @@
+## 2.3.1 - 2027-01-01
+
+- All nine brewing methods have color illustrations in Brew Mode, Home, and Recipes.
+
 ## 2.3.0 - 2027-01-01
 
 - Brew Mode emphasizes total water for the current step, supports manual advance, and flags elapsed time only after the target is exceeded.
